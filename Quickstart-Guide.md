@@ -78,12 +78,29 @@ Exporting the city for the game is described in [Exporting](#exporting).
 
 ### Camera
 
+There are two camera control schemes, selectable in *Settings→Preferences→Controls*.
+
+**Scheme A** (default):
+
 | **Action** | **Mouse** | **Keyboard** |
 |---|---|---|
 | Pan | Drag with the middle button | Hold Home and move the mouse |
 | Rotate | Drag with the right button | |
 | Zoom | Scroll wheel | Page Up / Page Down |
 | Zoom in on a point | Click the middle button without dragging | |
+
+**Scheme B**:
+
+| **Action** | **Mouse** | **Keyboard** |
+|---|---|---|
+| Orbit | Drag with the middle button | |
+| Pan | Drag with the middle button holding Shift, or Ctrl/Shift + scroll wheel | Hold Home and move the mouse |
+| Zoom | Scroll wheel, or drag with the middle button holding Ctrl | Page Up / Page Down |
+| Zoom in on a point | Click the middle button without dragging | |
+
+In scheme B the camera orbits around the point in the center of the view, and zooms toward it.
+
+If your mouse has no middle button (e.g. on a laptop), enable *Emulate 3-button mouse* in the same tab: holding Alt while pressing the left button then acts as the middle button, in both schemes.
 
 You can also jump to an object with *Zoom to object* in the object list (*Edit→View object list*).
 
@@ -102,7 +119,7 @@ Objects made of points (roads, terrain patches and building lines) have a *Point
 
 - *None*: no points are added, you can click on the existing points to select and move them
 - *Add*: clicking on the ground adds a point at the end
-- other modes depend on the object type (e.g. *Insert after selected* for roads, *Internal* for terrain patches, *Dividing point* for building lines)
+- other modes depend on the object type (e.g. *Insert after selected* and *Split road* for roads, *Internal* for terrain patches, *Dividing point* for building lines)
 
 New objects start in *Add* mode; when an existing object is selected again the mode is *None*.
 
@@ -110,7 +127,22 @@ Points are kept on the ground by default. Hold Shift while placing them to snap 
 
 ### Moving points and objects
 
-Select a point (or a mesh) and drag the gizmo, or press M and enter the new position by hand. To select more than one control point at a time, hold Ctrl while clicking (hold Alt to unselect).
+Select a point (or a mesh) and drag the gizmo, or press M and enter the new position by hand. To select more than one control point at a time, hold Ctrl while clicking (Ctrl-clicking a selected point unselects it).
+
+While a road is edited, its ends on intersections are shown as big points in place of the points of the intersections: moving one of them moves the intersection, and the other roads connected to it follow.
+
+### Rotating road sections
+
+The sections of a road are normally perpendicular to its curve and level. A control point can rotate them: select it, press M, and enter its *Yaw* and *Roll* in degrees (up to 75), or click *Rotate* and drag the gizmo, whose axes follow the direction of the road at the point (*Move* goes back to moving it).
+
+- *Yaw* turns the sections around the vertical axis (positive to the right). The road keeps its width, only its cut is skewed.
+- *Roll* banks the sections (positive raises the right side, looking along the road).
+
+The rotation blends along the curve from point to point, and a road type can disable either rotation (the MM2 PSDL roads can't be banked). At an intersection:
+
+- A yawed end is cut skewed, for example along the edge of a road crossing at an angle: the intersection keeps the edges of the road and moves its corners along them. The yaw of an end on an intersection is limited to 60 degrees.
+- A banked road counts as narrower (its width on the ground), and the intersection only moves its vertices up and down to follow it.
+- A road normally ends at the height of the intersection point. Its *Connection height* (in the *Inters.* tab of the road, for the start and the end) raises or lowers its end. With *Auto* the end takes the height of the other roads there (the plane through their ends, plus the value set): use it for a road joining a banked road, otherwise the intersection gets steep between them.
 
 ### Keyboard shortcuts
 
@@ -193,9 +225,21 @@ The road properties are divided in several tabs (*Main*, *Inters.*, *Traffic*, *
 
 To create an intersection, connect two or more roads: place the first or the last control point of a road on the end of another road (the available ones are highlighted in cyan).
 
+A road can also be connected to the middle of another road: while placing points, the other roads are highlighted with a cyan line along them. Placing the first or the last control point on that line creates an intersection there, and splits the other road in two roads with the same properties (if it is the first point, this happens when the second point is placed). Note that the two roads created by the splitting might have improperly placed control points causing malformed shapes (especially when splitting a Hermite spline road), if this happens simply remove the offending control points (usually the ones close to the intersection or close to the ends).
+
+To split a road without connecting another road to it, select *Split road* in the placement mode dropdown of the road: the road is highlighted with a cyan line along it, and clicking on the line splits it there in two roads with the same properties, connected by a new seamless intersection (see below). The editor stays on the first part. The control points can still be selected and moved in this mode.
+
 To edit an intersection, click on it (or select it in the object list).
 
 ![The intersection editor](images/intersection-editor.jpg)
+
+An intersection connecting exactly two roads can be removed by merging the two roads into one, for example to undo a split: click *Merge into* followed by the name of the road whose properties are kept. The end of the merged road takes the end properties of the other road (crosswalk size, connection height, roads through the intersection...). If the two roads go opposite ways, the other road is reversed, but only its shape: its left and right properties (sidewalks, lanes...) are not swapped. The merged road keeps the curve type of the kept road. Roads with the same curve are joined exactly: Hermite and low-poly roads by joining their control points (the shape near the old intersection may change slightly, since the control points a split removed there are lost), two Bézier roads that are the two parts of the same curve (as after a split) get its control points back, and two straight roads in line become a straight road again. Otherwise the merge is a best effort: two other Bézier roads become a single Bézier curve as close as possible to both (two straight roads at a corner become a curve rounding the corner), and a road with another curve is followed by new control points of a Hermite or low-poly road (within half a meter, or a quarter of a meter for low-poly).
+
+Terrain points anchored to the merged roads stay in place but are no longer anchored, as after a split.
+
+Two roads can also stay separate but join without an intersection between them: check *Seamless* in the editor of an intersection with exactly two roads (an intersection made by *Split road* already is). The intersection then has no surface, no crosswalks and no size, and the two roads go on from each other: their ends take the same direction, between the directions the roads have there, so the curve goes smoothly through the joint (a Hermite road is curved as if the two roads were one, a Bézier road gets an extra invisible control point near its end, a low-poly road keeps its segments and only its end is cut at the joint), and the same roll (setting the roll of one end sets the other one too). The ends have no yaw. If the two roads have different widths or sections, the joint shows the difference. With a third road connected, the intersection is a normal one again (and seamless again if the third road is removed).
+
+A seamless intersection has no surface to click on: to edit it, open the *Inters.* tab of one of its roads and click *Edit start intersection* or *Edit end intersection* (this works for any intersection).
 
 ## Terrain patches
 

@@ -2,6 +2,8 @@
 
 **Using the editor**
 - [Quickstart Guide](Quickstart-Guide)
+- [Python Scripts](Python-Scripts)
+- [Command Line](Command-Line)
 
 **Program internals**
 - [Architecture Overview](Architecture-Overview)
@@ -13,11 +15,13 @@
 - [Geometry Generation](Geometry-Generation)
 - [Input and Output](Input-and-Output)
 - [User Interface](User-Interface)
+- [Scripting API](Scripting-API)
 - [Third-Party Code](Third-Party-Code)
 
 **Creating cores**
 - [Creating a Core](Creating-a-Core)
 - [Core Structure](Core-Structure)
+- [Type Inheritance](Core-Type-Inheritance)
 - [Expression Language](Expression-Language)
 - [Parameters and UI](Parameters-and-UI)
 - [Roads](Core-Roads)
@@ -26,5 +30,6 @@
 - [Buildings](Core-Buildings)
 - [Props and Objects](Core-Props-and-Objects)
 - [City Properties](Core-City-Properties)
+- [Lua Scripts](Core-Lua-Scripts)
 - [Python Integration](Core-Python-Integration)
 - [Templates and Presets](Core-Templates-and-Presets)

@@ -14,6 +14,8 @@ This version of the program is written in C# on Godot 4.7 (.NET). Engine specifi
 | Understand how the program is put together | [Architecture Overview](Architecture-Overview) |
 | Find what a given class does | The **Class reference** pages below |
 | Add support for a new game | [Creating a Core](Creating-a-Core), then the **Core reference** pages |
+| Load, edit or export cities from scripts | [Scripting API](Scripting-API) |
+| Export, generate or edit cities from a terminal or another program | [Command Line](Command-Line) |
 | Write geometry formulas for a core | [Expression Language](Expression-Language) |
 
 ## Class reference (program internals)
@@ -22,12 +24,13 @@ This version of the program is written in C# on Godot 4.7 (.NET). Engine specifi
 2. [Engine Abstraction](Engine-Abstraction): `GameEngine`, `LODGroup`, `PostprocessBuild`, globals.
 3. [Settings, Paths and Python](Settings-Paths-and-Python): `CoreManager`, `PreferencesManager`, `SettingsManager`, `PathHelper`, `StringManager`, `PythonManager`.
 4. [Type System](Type-System): JSON type definitions, `TypeParser`, runtime types.
-5. [Runtime Calculator](Runtime-Calculator): the expression parser and evaluator.
+5. [Runtime Calculator](Runtime-Calculator): the expression parser and evaluator, and the Lua scripts host.
 6. [City Elements](City-Elements): roads, intersections, terrain patches, buildings, mesh instances, city properties, state and presets.
 7. [Geometry Generation](Geometry-Generation): the generators that turn types and state into meshes.
 8. [Input and Output](Input-and-Output): saving, loading, exporting, mesh/texture import, materials.
 9. [User Interface](User-Interface): menu bar, editor panels, placers and terrain tools, camera, debug console.
-10. [Third-Party Code](Third-Party-Code): bundled libraries and addons.
+10. [Scripting API](Scripting-API): the operations layer, the API and its JSON commands; the [Command Line](Command-Line) on top of it.
+11. [Third-Party Code](Third-Party-Code): bundled libraries and addons.
 
 ## Core reference (creating cores)
 
@@ -41,5 +44,6 @@ This version of the program is written in C# on Godot 4.7 (.NET). Engine specifi
 8. [Core Buildings](Core-Buildings): building types and building blocks.
 9. [Core Props and Objects](Core-Props-and-Objects): prop elements and containers, mesh instances, parametric objects.
 10. [Core City Properties](Core-City-Properties): city-wide parameters and custom types.
-11. [Core Python Integration](Core-Python-Integration): custom mesh/texture formats, exporters, export JSON format, migrations.
-12. [Core Templates and Presets](Core-Templates-and-Presets): city templates, presets, preferences.
+11. [Core Lua Scripts](Core-Lua-Scripts): definitions computed by Lua functions (variables, context, vectors, sandbox).
+12. [Core Python Integration](Core-Python-Integration): custom mesh/texture formats, exporters, export JSON format, migrations.
+13. [Core Templates and Presets](Core-Templates-and-Presets): city templates, presets, preferences.

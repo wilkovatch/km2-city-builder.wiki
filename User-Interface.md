@@ -21,13 +21,15 @@ The script of the `Editor` control and the central coordinator of the editor.
 
 ## Editor panels
 
+What the panels and the mouse tools do to the city is implemented in the operations layer (`Scripts/Operations`, see [Scripting API](Scripting-API)), shared with the scripting API: the panels and tools read the user input, call the operations and show their results (alerts, refreshed fields).
+
 ### Framework
 
 | Class | Description |
 |---|---|
 | `EditorPanel` (`UI/EditorPanel/EditorPanel.cs`) | Abstract base of all panels. A panel has one or more pages (tabs), shown on the right side of the window, with an optional title field and tab buttons. `InitializeWithCustomParameters` builds a panel from a core type's `ui.json` and `parameters.json`: each tab element is either a *custom part* handled by the specific panel (`mainGroup`, ...), a `PRESET_<container>` preset dropdown, or a core parameter, turned into the right field by `AddParameters` (see [Parameters and UI](Parameters-and-UI)). It also implements array parameters (add, clone, move, delete, edit elements in an `ArrayElemEditorPanel`), custom elements and `objectInstance` buttons. Panels can be nested (`parentPanel`, `childPanels`, `Hide`, `GoUp`, `Terminate`). |
-| `EditorPanelPage` (`UI/EditorPanel/EditorPanelPage.cs`) | One page: a scrollable column of rows. `AddLabel`, `AddButton`, `AddCheckbox`, `AddDropdown`, `AddInputField`, `AddSlider`, `AddScrollList`, `AddTextureField`, `AddMeshField`, `AddVectorInputField`... and the `AddField*` variants, which bind the element to a field of an object through a `FieldStatus`. `IncreaseRow` starts a new row; widths are factors of the default element width of 160 pixels (a panel is usually 1.5 units wide). |
-| `EditorPanelElement` (`UI/EditorPanel/EditorPanelElement.cs`) | Base class of the elements: title, tooltip, tag, width, interactable state, `SetValue`, `actionEnabled`. |
+| `EditorPanelPage` (`UI/EditorPanel/EditorPanelPage.cs`) | One page: a scrollable column of rows. `AddLabel`, `AddButton`, `AddCheckbox`, `AddDropdown`, `AddInputField`, `AddSlider`, `AddScrollList`, `AddTextureField`, `AddMeshField`, `AddVectorInputField`... and the `AddField*` variants, which bind the element to a field of an object through a `FieldStatus`. `IncreaseRow` starts a new row; widths are factors of the default element width of 160 pixels (a panel is usually 1.5 units wide). The elements are placed at fixed positions when they are added; a row whose elements are all hidden takes no space: hiding or showing an element moves the rows below it (`Relayout`; a row without elements keeps its height, as a spacer). |
+| `EditorPanelElement` (`UI/EditorPanel/EditorPanelElement.cs`) | Base class of the elements: title, tooltip, tag, width, interactable state, `SetValue`, `actionEnabled`. `SetActive` shows or hides it (and lays its page out again), `SetY` moves it to the row position given by its page. |
 | `FieldStatus` (`UI/EditorPanel/FieldStatus.cs`) | Binds an element to a value through a path such as `state.properties.totalWidth` or `State.properties.upperFloors.$floor.properties.height`: each part is a field, a dictionary key or (with `$name`) an array index provided by an index getter. Reads the value (`GetValue`), writes it with type conversion (`SetValue`, `SetInputFieldValue`) and notifies the change. |
 | Elements (`UI/EditorPanel/Elements`) | `Button`, `Checkbox`, `Dropdown`, `Image`, `InputField`, `Label`, `MeshField` and `TextureField` (text field plus a button that opens the mesh/texture selector), `ScrollList` (virtualized list with optional thumbnails, driven by `ScrollListComponent`), `Slider`, `SliderWithInputField`, `TitleInputField`, `VectorInputField`. |
 | Complex elements (`UI/EditorPanel/ComplexElements`) | `TypeSelector<T>` (dropdown of the core types of an element; changing it rebuilds the panel), `PresetSelector` (load/save/delete presets of a category, including editing presets on a dummy element), `IOList` (editable list with add/edit/delete and extra buttons, used for arrays, props and building floors). |
@@ -36,8 +38,8 @@ The script of the `Editor` control and the central coordinator of the editor.
 
 | Panel | Purpose |
 |---|---|
-| `RoadEditorPanel` | Road editing: core parameters plus the built-in groups `mainGroup` (type, preset, point placement mode, projection, segments, smoothing, coplanarity, curve type), `intersectionGroup` (crosswalk sizes, intersection size increase and textures, roads through the intersection) and `propsGroup` (prop rule preset and props containers). |
-| `IntersectionEditorPanel` | Intersection type, preset, sidewalk segments and size increase (`mainGroup`), plus core parameters. |
+| `RoadEditorPanel` | Road editing: core parameters plus the built-in groups `mainGroup` (type, preset, point placement mode, projection, segments, smoothing, coplanarity, curve type), `intersectionGroup` (*Edit start intersection* and *Edit end intersection*, enabled when that end of the road is on an intersection, switch to the editor of the intersection; crosswalk sizes, intersection size increase and textures, roads through the intersection, connection heights) and `propsGroup` (prop rule preset and props containers). |
+| `IntersectionEditorPanel` | Intersection type, preset, sidewalk segments, size increase and *Seamless* (`instanceState.seamless`, enabled with two roads, see [City Elements](City-Elements#intersection-logicintersectioncs)) (`mainGroup`), plus core parameters. With two roads (hidden otherwise), a *Merge into* button for each road merges them into that road (`Operations.Intersections.Merge`, see `RoadMerger`), enabled when the merge is possible (not both ends of the same road). |
 | `TerrainPatchEditorPanel` | Terrain patch type, point placement mode (perimeter, internal, border mesh), smoothing, projection, auto-close, texture (`mainGroup`), and the border mesh list (`borderMeshGroup`). |
 | `TerrainPatchBorderMeshEditorPanel` | The parameters of one border mesh. |
 | `Buildings/LineEditorPanel` | Building line: type, preset, building list (`mainGroup`), built-in line properties (`propertiesGroup`) and automatic closing with presets (`loopGroup`). |
@@ -48,7 +50,7 @@ The script of the `Editor` control and the central coordinator of the editor.
 | `Props/ContainerEditorPanel` | A props container of a road's prop rule: its type and its elements. |
 | `Props/ElemEditorPanel` | A props element: type, preset, meshes and placement parameters. |
 | `Props/PropMeshEditorPanel` | Mesh list of a props element. |
-| `TransformPropertiesEditorPanel` | Position/rotation/scale of a mesh instance or parametric object, its mesh, and the mesh instance parameters of the core. |
+| `TransformPropertiesEditorPanel` | Position/rotation/scale of a mesh instance or parametric object, its mesh, and the mesh instance parameters of the core. On a control point, its position, and for road points the yaw and roll of the sections, set by hand or with the gizmo in local space restricted to the Y (yaw) and Z (roll) axes of the frame of the curve. |
 | `ArrayElemEditorPanel` | One element of an `array` or `customElement` parameter. |
 | `CityPropertiesEditorPanel` | The core's city properties. |
 | `NewCityEditorPanel` | New city: terrain size, heightmap resolution, maximum height, core and template. Copies the template into the chosen folder and creates an empty `city.json.gz`. |
@@ -76,7 +78,7 @@ Runs every frame before the gizmo. When a tool (`modifier`, a `TerrainAction`) i
 | Class | Description |
 |---|---|
 | `TerrainAction` (`UI/Actions/TerrainAction.cs`) | Base class: `ShowOnMap(hits)`, `Apply(hits)`, `GetLayerMasks()`. |
-| `ElementPlacer.RoadPlacer` | Adds, inserts and moves road points, creates and joins intersections. |
+| `ElementPlacer.RoadPlacer` | Adds, inserts and moves road points, creates and joins intersections. Clicking the line along another road (`RoadSplitLine`) connects the road to its middle, splitting it (`RoadSplitter`). When this is the first point, the split waits for the second point. In split mode the line along the edited road is shown instead, and clicking it splits that road (`Operations.Roads.Split`). The placer only classifies what was clicked: the road being drawn and its connections are handled by `Operations.RoadDrawing`. |
 | `ElementPlacer.TerrainPlacer` | Adds perimeter, internal and border mesh points to a terrain patch (snapping to anchors and existing points). |
 | `ElementPlacer.BuildingPlacer` | Adds points to a building line and marks dividing points. |
 | `ElementPlacer.MeshPlacer` | Places mesh instances, using the layer mask from the core's mesh instance rules. |
@@ -91,7 +93,7 @@ Runs every frame before the gizmo. When a tool (`modifier`, a `TerrainAction`) i
 
 | Class | Description |
 |---|---|
-| `CameraController` | The main camera: fly camera with zoom (wheel, Page Up/Down), pan and zoom to point (middle button, Home), rotation (right button), up/down movement, rendering mode, per-layer cull distances. |
+| `CameraController` | The main camera, with two control schemes (`cameraControls` in the settings). Scheme A: fly camera with zoom (wheel, Page Up/Down), pan and zoom to point (middle button, Home), rotation (right button). Scheme B: orbit, pan (Shift) and zoom (Ctrl) with the middle button around a pivot picked under the center of the view, zoom toward the pivot with the wheel. Also rendering mode and per-layer cull distances. The middle button can be emulated with Alt + left button (`emulateMiddleButton`, see `GameEngine.Input.MiddlePressed`). |
 | `Handle` | A draggable point (the `Handle.tscn` scene): color, scale and visibility, used for road points, terrain points and anchors. |
 | `DiscHandle` | A disc-shaped handle. |
 
