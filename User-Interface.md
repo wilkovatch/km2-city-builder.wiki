@@ -54,7 +54,7 @@ What the panels and the mouse tools do to the city is implemented in the operati
 | `ArrayElemEditorPanel` | One element of an `array` or `customElement` parameter. |
 | `CityPropertiesEditorPanel` | The core's city properties. |
 | `NewCityEditorPanel` | New city: terrain size, heightmap resolution, maximum height, core and template. Copies the template into the chosen folder and creates an empty `city.json.gz`. |
-| `SettingsEditorPanel` | Global settings: core management (install, update, uninstall, open folder, add repository) and Python settings. |
+| `SettingsEditorPanel` | Global settings: core management (install, update, uninstall, open folder, add repository), Python settings, camera controls and the [MCP server](MCP-Server) (enabled, port, token, status, the command adding it to Claude Code). |
 | `ProjectSettingsEditorPanel` | City settings: graphics options, global and local extra asset folders, ground overlay. |
 | `PresetEditorPanel` | Entry point for editing road, intersection and building presets. |
 | `TerrainEditorPanel` | Heightmap tools (raise, lower, level) with range, intensity and continuous mode. |
@@ -65,6 +65,7 @@ What the panels and the mouse tools do to the city is implemented in the operati
 | `ObjectListEditorPanel` | Searchable list of the city's objects, with select and zoom. |
 | `TextureListEditorPanel`, `MeshListEditorPanel` | Texture and mesh selectors (with thumbnails and regex search over the city folder and extra folders). |
 | `CustomExporterEditorPanel` | Export dialog of a core exporter: one checkbox per flag. |
+| `ValidationEditorPanel` | The warnings and errors of *File → Validate city* and of an export (see [Validation](Validation)): selecting one highlights its element, with zoom, edit and validate again. |
 | `Helpers/RandomBuildingPresetsManager` | Shared list of building presets used for random generation. |
 
 ## Mouse tools
@@ -107,6 +108,7 @@ Runs every frame before the gizmo. When a tool (`modifier`, a `TerrainAction`) i
 | `StringManager` | Translated strings, see [Settings, Paths and Python](Settings-Paths-and-Python#stringmanager). |
 | `UIDetection`, `UIInputTracker` | Decide whether a mouse press was consumed by the UI, so that clicks on panels and dropdowns do not reach the world. `UIInputTracker` is an autoload. |
 | `TextInputFocus` | Autoload with the input field focus rules (losing focus on any click elsewhere, end-of-edit events), so that editor shortcuts are not blocked by a focused field. |
+| `NumericFieldDrag` | Middle button drag on the numeric input fields: right/up increases the value, left/down decreases it, by 1% of the value per pixel (at least 0.01 for decimals, 0.2 for integers; Ctrl x0.1, Shift snaps to the nearest integer as with the gizmo). Applied at most once per frame; a whole drag is one undo step (`CurrentKey`, used as coalesce key by `EditorPanelPage`), Escape or another button restores the starting value. While dragging the mouse is captured, and the editor shortcuts and the camera ignore the input (`BlocksInput`). |
 | `TextFit` | Text wrapping and best-fit sizing on Godot labels and buttons. |
 | `UILayout` | Helpers to place controls with rect values (anchors, pivot, size delta) and to create the default flat styles. |
 | `RuntimeTheme.tres` | The Godot theme used by the whole UI. |
