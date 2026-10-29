@@ -28,6 +28,8 @@ Reads and writes `presets.json` in the city folder (deserialized into a `PresetC
 
 Caches every mesh file loaded by the city (props, mesh instances, parametric objects) in a hidden pool node, loading it through `MeshImporter` the first time. `GetMesh(name, parent)` returns a duplicate of the cached template. `GetBounds(name)` gives the bounds used to put props on the ground. `GetAllMeshes` is used by the exporter to build the mesh dictionary.
 
+`GetSelectionShape(name)` lazily builds one double-sided triangle collider from the cached template, including its hierarchy's local transforms and level-0 meshes of each LOD group. Instances share this immutable resource and apply their own placement transforms. Empty results are cached too; the cache is cleared when the assets are unloaded or the program shuts down, without disposing shapes still referenced by instances. Generated props that only use `GetMesh` do not acquire individual colliders.
+
 ## `ElementManager` (`ElementManager.cs`)
 
 The node that owns every element of the open city, in the lists `roads`, `intersections`, `patches`, `meshes` and `buildings`, and creates the container nodes they live in. Its main responsibilities:
@@ -37,6 +39,10 @@ The node that owns every element of the open city, in the lists `roads`, `inters
 * **City-wide operations**: `EraseCity`, `EraseCityTerrain`, `EraseCityBuildings`, `CloseCity`, and the generators `CreateCityTerrain` / `CreateCityBuildings` (see `CitywideTerrainGenerator` and `CitywideBuildingGenerator` in [Geometry Generation](Geometry-Generation)).
 * Visibility helpers: `ShowIntersections`, `ShowAnchors`, `ShowAllTrafficLanes`, `GetObjectList`.
 * Creation helpers: `CreateRoad` (a new road with the default preset, numbered after the existing ones) and `CreateIntersection` (a new intersection with no roads at a position), used by the road placer and the road splitter.
+
+An edit still checks the city for changed inputs, including points following anchors, but only changed meshes are rebuilt. Projected road control points reuse their last projection until they move or the terrain heightmap changes. Low-level elements share point-tree snapshots within one update; when their inputs and membership are unchanged, the later constraint, derived-point and geometry passes are skipped. Derived elements look for siblings within their source group. The edit loop leaves garbage collection to the runtime.
+
+For a short synthetic editing benchmark and dependency checks, set `KM2_SELFTEST_INCREMENTAL=1` and run `selftest api <new folder>`. It measures unchanged updates and isolated road control-point edits in a city with 64 roads and 1,024 low-level elements, then checks local mesh rebuilds, anchored followers and terrain projection invalidation.
 
 ## Roads
 
@@ -82,8 +88,9 @@ Terrain patches, building lines and the terrain anchors of roads and intersectio
 | Class | Role |
 |---|---|
 | `TerrainPoint` (`Logic/Helpers/TerrainPoint.cs`) | A point used by one or more terrain patches or building lines (`links`). It can be free, or attached to an `IAnchorable` (`anchor`), in which case it follows it. It is deleted when no element uses it any more. `dividing` marks building line points that split two buildings. |
-| `TerrainAnchor` (`Logic/Helpers/TerrainAnchor.cs`) | A point generated along the edges of roads and intersections (from the `anchors` expressions of the core). Anchors are chained (`prev`, `next`), so that a patch can follow a road edge automatically between two clicked anchors (`GetPointListTo`). |
+| `TerrainAnchor` (`Logic/Helpers/TerrainAnchor.cs`) | A point generated along the edges of roads and intersections (from the `anchors` expressions of the core). Anchors are chained (`prev`, `next`), so that a patch can follow a road edge automatically between two clicked anchors (`GetPointListTo`). The anchors with `lowLevelOnly` (the lines across the road ends, from the `endAnchors` of the road types, appended after the other lines of the intersection by `IntersectionGenerator.AddRoadEndLines`) are not chained to the roads, are shown only by the low-level editor (`ShowAnchors(active, lowLevel)`) and are skipped by the city-wide generators. |
 | `LineAnchor` (`Logic/Helpers/LineAnchor.cs`) | An anchor on the segment between two points, at a given percentage. |
+| `PointAnchor` (`Logic/Helpers/PointAnchor.cs`) | A fixed attachment to another terrain point (`master`), used by building points following patch corners. Keeps the follower's identity and shared references. Saved as `linkType: Point`, `elementType: TerrainPoint`, with the master in `elementId`. |
 | `IAnchorable` | Common interface of anchors (`GetPoint`, `IsMoveable`, `IsDeleted`). |
 | `TerrainAnchorLineManager` (`Logic/Helpers/TerrainAnchorLineManager.cs`) | Creates, recycles and updates the anchor chains of a road or intersection after each rebuild, remembering which intersection each chain starts and ends at. |
 | `PointLink` (`Logic/Helpers/PointLink.cs`) | A capsule collider between two consecutive points, so that the user can click on a segment of a patch outline. |
@@ -118,6 +125,8 @@ The elements of the low-level types of the core (see [Core Low-Level Elements](C
 | `LowLevel.LowLevelScripting` (`Logic/LowLevel/LowLevelScripting.cs`) | The Lua tables of the points and the reading of the geometry (`GeometryResult`) and constraints (`ConstraintsResult`) returned by the scripts. |
 | `LowLevelGenerator` (`Geometry/LowLevelGenerator.cs`) | The geometry of the element (layer 7): one submesh per mesh of the script, the lines (shown while the element is edited, unless `always`), and a collider of the meshes, the pick-only meshes and the `always` lines. |
 
+`LowLevelElement.SetActive` and `Select` skip unchanged handle state, so closing an editor doesn't update every terrain point in a large city several times. A changed point structure or a direct handle change by another user of a shared point invalidates that cache. The shared point still takes its visibility, selection and movability from all the low-level elements using it.
+
 ### Ghosts
 
 `Road.ghost` and `Intersection.ghost` (saved with them): a road or intersection replaced by low-level elements. `ApplyGhost` hides its generated meshes (and the roads through an intersection, and the props of a road) and removes them from the collision layer; the intersection handle is hidden; the split line and the free ends of a ghost road are not offered to other roads; ghosts are left out of the object list. Everything else (curves, sizes, anchors, the parametric objects) works as usual, so the elements around keep their geometry. `Operations.LowLevel` sets, lists and restores them.
@@ -127,8 +136,8 @@ The elements of the low-level types of the core (see [Core Low-Level Elements](C
 A mesh loaded from a file and placed freely in the city (a building, a prop, a parametric object).
 
 * `meshPath` is the relative path of the mesh file; `settings` holds the mesh instance parameters of the core (`props/meshInstance.json`), for example the MM2 `prop` flag.
-* The core's placement rules give the layer of the instance and whether its children are raised so that the bottom of the mesh sits on the placement point (`autoYOffset`).
-* A box collider around the mesh bounds makes it selectable.
+* The core's placement rules give the layer of the instance and how its mesh is moved from the placement point, which stays the position of the instance: by the transform the core gives (`meshTransform`, e.g. the MM2 props, drawn from their centre of gravity) or raised so that its bottom sits on the point (`autoYOffset`).
+* One double-sided triangle collider makes it selectable, using the shared shape from `MeshManager`. Geometric gaps let clicks reach the objects behind them. The shape always uses the highest-detail LOD (level 0), independently of camera distance; placement offsets, rotation and scale follow the mesh without rebuilding the shape. Texture transparency is not considered: transparent pixels inside a triangle still intercept clicks. Assets without usable triangles retain a bounds-based box fallback, and missing files use the importer's placeholder mesh.
 * **Parametric instances** (`CreateParametric`) are created by a `ParametricObjectContainer` for an `objectInstance` parameter: their position, rotation and scale are relative to a container node placed by the parent element, and the user's offsets are stored in the parameter's state (`localPosition`, `localRotation`, `localScale`, `meshPath`).
 * `ReplaceMesh`/`SetNewMesh` swap the mesh, keeping the transform.
 

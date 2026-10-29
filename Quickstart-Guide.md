@@ -88,6 +88,7 @@ There are two camera control schemes, selectable in *Settings→Preferences→Co
 | Rotate | Drag with the right button | |
 | Zoom | Scroll wheel | Page Up / Page Down |
 | Zoom in on a point | Click the middle button without dragging | |
+| Zoom to the selection | | F |
 
 **Scheme B**:
 
@@ -97,12 +98,13 @@ There are two camera control schemes, selectable in *Settings→Preferences→Co
 | Pan | Drag with the middle button holding Shift, or Ctrl/Shift + scroll wheel | Hold Home and move the mouse |
 | Zoom | Scroll wheel, or drag with the middle button holding Ctrl | Page Up / Page Down |
 | Zoom in on a point | Click the middle button without dragging | |
+| Zoom to the selection | | F |
 
 In scheme B the camera orbits around the point in the center of the view, and zooms toward it.
 
 If your mouse has no middle button (e.g. on a laptop), enable *Emulate 3-button mouse* in the same tab: holding Alt while pressing the left button then acts as the middle button, in both schemes.
 
-You can also jump to an object with *Zoom to object* in the object list (*Edit→View object list*).
+To show the selected object (or its selected control point), press F or use *View→Zoom to selection*. You can also jump to an object with *Zoom to object* in the object list (*Edit→View object list*).
 
 ### Selecting and deleting objects
 
@@ -128,6 +130,8 @@ Points are kept on the ground by default. Hold Shift while placing them to snap 
 ### Moving points and objects
 
 Select a point (or a mesh) and drag the gizmo, or press M and enter the new position by hand. To select more than one control point at a time, hold Ctrl while clicking (Ctrl-clicking a selected point unselects it).
+
+For an existing terrain-patch or building-line point, press M and click *Attach to anchor/segment*, then click a road or intersection anchor, or the segment between two anchors. Building points can also follow a terrain-patch corner (including a patch point already attached to an anchor or segment) or slide along a patch edge. The building point stays separate from the patch point; *Detach* leaves the patch unchanged. The point follows its attachment from then on. Escape cancels the pick and keeps the panel open. *Detach* stops following the anchor at the current position (the element's ground projection applies again). A fixed-anchor point can be selected but can't be moved until detached; a point on a segment slides along it. If other elements or border meshes share the point, they follow the attachment change too. A point of a low-level element has *Attach to point/anchor/segment* (it can also follow any other point), *On line* (it follows the line between the next two points clicked) and *On vertical line* (it follows the vertical line of the point clicked, keeping its own height); moving it with the gizmo makes it leave its attachment.
 
 While a road is edited, its ends on intersections are shown as big points in place of the points of the intersections: moving one of them moves the intersection, and the other roads connected to it follow.
 

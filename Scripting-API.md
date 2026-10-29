@@ -41,6 +41,10 @@ Godot_v4.7.1-stable_mono_win64_console.exe --path . [--headless] -- selftest api
 
 Creates a city in the folder (from the SF template of the Midtown Madness 2 core) and drives it only with JSON commands: every kind of element, anchors, terrain points and heights, parameters, arrays, presets, props, undo and redo of each change, batches, transactions, errors, a script changing an element open in the editor, parity with the elements made with the editor tools, whole city generation, save and load, export JSON, geometry, the core exporter, the validation, the renders (with a window; headless, only the `no_renderer` error), the MCP server (its messages, and over HTTP on a test port) and the low-level elements (control points, constraints, containers, the conversions of the core, ghosts, save and load, their editor). It also contains the whole city terrain and building generation written with the commands only (`ScriptTerrain`, `ScriptBuildings`), checked against `city.generateTerrain` and `city.generateBuildings`: they are the reference for scripts generating cities. The same generators written in Python (the `cityTerrain` and `cityBuildings` examples of `wiki/examples/scripts`, see [Python Scripts](Python-Scripts#examples)) are run through `ScriptRunner` and checked in the same way, along with the runner itself (inputs, selection, single undo step, failures, cancelling, settings restored) and the input panel of the scripts. It writes `api_selftest.log` next to the folder and exits with code 1 if anything failed.
 
+The suite also checks mesh-instance selection with generated fixtures: clicks through gaps, double-sided triangles, multiple surfaces, nested LODs, placement offsets, transformed instances, shared shapes, replacement, undo/redo, fallbacks and save/reload. Set the environment variable `KM2_SELFTEST_MESH_SELECTION=test` to run just these checks in a new test city. Unset it to run the full suite.
+
+`KM2_SELFTEST_MESH_SELECTION=benchmark` runs a separate bounded comparison instead: ten available local mesh assets chosen with seed 42, 100 copies each, comparing the old boxes against shared triangle shapes. Mesh loading is warmed before timing. The log reports cold shape construction, warm instance creation, median/p95 ray query times and Godot's static allocator memory delta (not total process memory). Both cases use identical rays across overlapping objects and empty space; lower triangle hit counts can be expected where rays pass through geometric gaps. Camera LOD changes and copies must retain the cached shapes. Back up the program's `settings.json` before either test mode and restore it afterward, as for the full suite.
+
 ## Protocol
 
 Request:
@@ -92,7 +96,7 @@ A reference (`ref` in the method reference) is one of:
 | `{"parent": <ref>, "param": "trafficCars", "index": 0}` | an element of an array parameter (no `index`: a custom element parameter) |
 | `{"owner": <ref>, "object": "trafficLight", "path": ["races.0"]}` | a parametric object (an `objectInstance` parameter) of a road or of the city properties; `path` lists the array elements leading to it, from the owner |
 
-The kinds are `road`, `intersection`, `terrainPatch`, `buildingLine`, `meshInstance`, `terrainPoint`, `cityProperties`, and for the parts of elements `building`, `buildingSide`, `buildingBlock`, `borderMesh`, `propContainer`, `propElement`, `arrayElement`, `customElement`, `parametricObject`.
+The kinds are `road`, `intersection`, `terrainPatch`, `buildingLine`, `meshInstance`, `terrainPoint`, `cityProperties`, `propPath`, and for the parts of elements `building`, `buildingSide`, `buildingBlock`, `borderMesh`, `propContainer`, `propElement`, `arrayElement`, `customElement`, `parametricObject`.
 
 ### Points
 
@@ -113,13 +117,13 @@ With `followAnchors`, a point on an anchor adds the anchors between it and the p
 
 `patches.create` and `lines.create` return the id of the element; with `details` they return `{id, points, anchors}`: the id of the terrain point each target gave (the last one when a target gave several, `null` when it gave none, e.g. a point already in it) and, with `autoClose`, the anchors of the loop it was closed with.
 
-The points of terrain patches and building lines (in `elements.get` with `derived`) tell what they are attached to: `anchor` (the anchor they are on) or `segment` (`{anchor, percent}` or `{points, percent}`). `terrainPoints.move` moves them as the gizmo does: a point on a segment slides along it, a point on an anchor can't be moved.
+The points of terrain patches and building lines (in `elements.get` with `derived`) tell what they are attached to: `anchor` (the generated anchor they are on), `pointAnchor` (the terrain point they follow), or `segment` (`{anchor, percent}` or `{points, percent}`). `terrainPoints.move` moves them as the gizmo does: a point on a segment slides along it, a point on a fixed anchor can't be moved. `terrainPoints.attach` attaches an existing point to a road or intersection anchor (`to: {anchor}`) or to a segment between their anchors (`to: {anchorLink}`, with an optional `position`, otherwise its middle). Building-line points can also follow a terrain-patch point (`to: {terrainPoint: id}`), including one already on an anchor or segment, or a patch edge (`to: {link: [pointId, pointId], position: [x, y, z]}`: the existing link between two patch points). It snaps to the anchor or the closest position on the segment, and rejects circular attachments. `terrainPoints.detach` clears the attachment at the current position; the normal ground projection of its elements resumes. Both keep the same point, so all the elements sharing it (including border meshes) follow. Following a patch point keeps the building point separate from its source; detaching leaves the source unchanged. These commands don't split shared points or accept the anchors reserved for low-level elements.
 
 ### Anchors
 
 The anchors are the points along the edges of the roads and intersections where terrain patches and building lines attach. They are referenced as `{"of": <road or intersection>, "index": i}`, the index among the anchors of the element. The anchors of a road or intersection can be created again when it changes (e.g. its points or its width), so a script reads them again after changing roads. Each anchor is linked to the previous and next one (`prev`, `next`), across the elements too: around a block they form a closed loop, which is what the automatic closing follows.
 
-- `anchors.list` gives every anchor of the city, in the order of the whole city generators, with its position, `insideDirection`, `prev`, `next` and `usedBy` (the patch and line points on it, or on its segment with `segment: true`). With `unusedBy` (`terrainPatch` or `buildingLine`), only the anchors with no point of that kind on them: the anchors the generators start from.
+- `anchors.list` gives every anchor of the city, in the order of the whole city generators, with its position, `insideDirection`, `prev`, `next` and `usedBy` (the patch and line points on it, or on its segment with `segment: true`). With `unusedBy` (`terrainPatch` or `buildingLine`), only the anchors with no point of that kind on them: the anchors the generators start from. The anchors across the road ends, only for the low-level elements (`lowLevelOnly`, see [Core Low-Level Elements](Core-Low-Level-Elements#control-points)), are listed only with `lowLevel: true` (and never with `unusedBy`).
 - `anchors.loop` gives the anchors from one to another along the edges (without `to`: the loop around the block, ending with the anchor itself).
 - `anchors.segment` gives the segment from an anchor to the next one (null at the end of an edge), where `anchorLink` points go.
 - `patches.autoClose` and `lines.autoClose` return the anchors of the loop.
@@ -309,7 +313,7 @@ A road ending on the middle of another road, a terrain patch along it, then the 
 
 | Method | Parameters | Result | Description |
 |---|---|---|---|
-| `anchors.list` | `unusedBy: string = null` | list | Every anchor of the city (in the order of the city-wide generators): owner, index, position, previous and next anchor, the points attached to it; unusedBy (terrainPatch or buildingLine): only the anchors no point of that kind is on |
+| `anchors.list` | `unusedBy: string = null`<br>`lowLevel: bool = false` | list | Every anchor of the city (in the order of the city-wide generators): owner, index, position, previous and next anchor, the points attached to it, lowLevelOnly; unusedBy (terrainPatch or buildingLine): only the anchors no point of that kind is on; lowLevel: also the anchors only for the low-level elements (lowLevelOnly: across the road ends, not for terrain patches and building lines) |
 | `anchors.loop` | `anchor: anchor`<br>`to: anchor = null`<br>`invert: bool = false` | list | The anchors from an anchor to another one (to: none for the loop around the block, ending with the anchor itself), along the shorter way (invert: the longer one), as followed when adding points between two anchors |
 | `anchors.segment` | `anchor: anchor` | object | The segment from an anchor to the next one along the same edge (where a point can be placed with anchorLink), null at the end of the edge |
 
@@ -379,6 +383,8 @@ A road ending on the middle of another road, a terrain patch along it, then the 
 | Method | Parameters | Result | Description |
 |---|---|---|---|
 | `terrainPoints.move` | `point: int`<br>`position: vec3`<br>`onGround: bool = false` | vec3 | Moves a point of terrain patches and building lines, as with the gizmo: a point on a segment slides along it, a point on an anchor can't be moved. Returns the new position |
+| `terrainPoints.attach` | `point: int`<br>`to: point` | int | Attaches an existing point to `{anchor}` or `{anchorLink}` (optional position for the segment). Building points also accept `{terrainPoint}` for a patch corner, or `{link, position}` for a patch edge. Keeps its id and shared references; returns the point id |
+| `terrainPoints.detach` | `point: int` | int | Clears the attachment, keeping the point, its position and shared references; returns the point id |
 
 ### `lines.*`
 
@@ -421,6 +427,7 @@ A road ending on the middle of another road, a terrain patch along it, then the 
 | `lowLevel.detachPoint` | `element: ref`<br>`path: string = null`<br>`vertex: int = null` | int | A control point (path) or vertex (vertex) of a low-level element stops being shared with the other elements (it gets a copy of the point), or, if only the element uses it, stops following its anchor. Returns the id of the point |
 | `lowLevel.insert` | `element: ref`<br>`array: string`<br>`index: int = null`<br>`position: vec3 = null` | object | Adds an element to an array of the control points (path: e.g. "sections" or "sections.2.lanes") at the index (the end by default), as with the Insert buttons: its points between the ones around it (or continuing the array); in a uniform array, every instance gets one. With position (only at the start or end of the array), the element is centered there and turned as the direction of the array changes, as with the Add at the start/end click modes. Returns the paths of the new points |
 | `lowLevel.merge` | `from: ref`<br>`into: ref` | - | Moves the contents of a container into another one (of a type that can contain them all) and deletes it |
+| `lowLevel.move` | `element: ref`<br>`offset: vec3 = null`<br>`position: vec3 = null` | int | Moves a low-level element with its contents (and theirs) by an offset, or by the offset from the center of their points to a position, as with the move handle of a container: the points shared with other elements move too, the points on the anchors of roads and intersections stay there (the ones on the anchors of a ghost leave them and move), the points on a line follow its ends. Returns the number of points moved |
 | `lowLevel.movePoint` | `element: ref`<br>`position: vec3`<br>`path: string = null`<br>`vertex: int = null`<br>`rotation: vec3 = null` | - | Moves a control point (path) or a vertex of the mesh (vertex) of a low-level element, as with the gizmo (the constraints of the type run at the next update; a point on an anchor leaves it); rotation: the euler angles of a rotatable point |
 | `lowLevel.remove` | `element: ref`<br>`array: string`<br>`index: int` | - | Removes the element of an array of the control points at the index (in every instance of a uniform array) |
 | `lowLevel.removePoint` | `element: ref`<br>`path: string = null`<br>`vertex: int = null` | - | Removes a control point (path) or a vertex of the mesh (vertex, with its triangles) of a low-level element, as with the Delete key: a control point takes with it the element of the outermost editable array containing it (e.g. the section of a lane point; lowLevel.remove removes from a given array). The point is deleted if no other element uses it |
@@ -428,6 +435,36 @@ A road ending on the middle of another road, a terrain patch along it, then the 
 | `lowLevel.setMesh` | `element: ref`<br>`mesh: object` | - | Replaces the mesh of a low-level element: vertices (point targets), triangles (indices), uvs ([u, v] per vertex) |
 | `lowLevel.setPropRule` | `element: ref`<br>`rule: object = null` | - | Sets the prop rule of a low-level element of a type with props containers (rule: {container: props container state, as in the prop rules of the roads}, null to remove it); the props are placed along the prop lines of its geometry |
 | `lowLevel.setUV` | `element: ref`<br>`vertex: int`<br>`uv: vec2` | - | Sets the texture coordinates of a vertex of the mesh (types with editable uvs) |
+
+### `propPaths.*`
+
+Standalone rules are kind `propPath`. They reuse the low-level point paths shown by `elements.get(derived: true)`, such as `ribbons.0.segments.0.sections.1.start`. The `road` field of a props-container/element reference also accepts a prop-path owner.
+
+| Method | Parameters | Result | Description |
+|---|---|---|---|
+| `propPaths.create` | `ribbons: object`, `rule: object = null`, `name: string = null` | int | Creates a rule; ribbons map container names to segments, each a list of `{start, end, reference?}` point targets. References must cover the whole segment if supplied. |
+| `propPaths.setRibbons` | `element: ref`, `ribbons: object` | - | Replaces ribbon geometry. |
+| `propPaths.setRule` | `element: ref`, `rule: object` | - | Replaces rule state, retaining ribbons and creating defaults for new containers. |
+| `propPaths.move` | `element: ref`, `offset: vec3 = null`, `position: vec3 = null` | int | Moves the rule, respecting shared/anchored points. |
+| `propPaths.delete` | `element: ref` | - | Deletes the owner and generated props. |
+| `propPaths.insert` / `remove` | `element: ref`, `array: string`, `index: int` (optional for insert), `position: vec3 = null` (insert only) | object / - | Adds/removes segments or paired sections using point-array paths. |
+| `propPaths.renameRibbon` / `removeRibbon` | `element: ref`, `index: int`, `name: string` (rename only) | - | Updates ribbon geometry and its container together. At least one ribbon remains. |
+| `propPaths.movePoint` | `element: ref`, `path: string`, `position: vec3` | - | Moves a ribbon point. |
+| `propPaths.attachPoint` | `element: ref`, `path: string`, `to: point = null`, `line: int[] = null`, `column: int = null` | int | Shares/anchors a ribbon point. |
+| `propPaths.detachPoint` | `element: ref`, `path: string` | int | Detaches a ribbon point. |
+
+```json
+{"method":"propPaths.create","params":{"ribbons":{"main":[[
+  {"start":{"position":[0,0,0]},"end":{"position":[2,0,0]}},
+  {"start":{"position":[0,0,20]},"end":{"position":[2,0,20]}}
+]]},"rule":{"main":{"type":"line","element":{"type":"line","mesh":"geometry/prop.obj","start":0,"elemDistance":5,"maxNumber":10,"xPos":0.5}}}}}
+```
+
+The example's prop types are supplied by the core. A rule with no enabled container remains a selectable ribbon.
+
+`lowLevel.import(data)` applies the `points`/`elements` payload described in [Core Low-Level Elements](Core-Low-Level-Elements#converters), returning `{points: {localId: apiId}, elements: {localId: apiId}}`. It checks local IDs, references, meshes and cyclic attachments before applying. `updates`, `replace` and procedural `source` are forbidden. The normal 1 cm welding/anchor behavior applies; `weld: false` preserves a distinct new point. One local ID used repeatedly always shares that point. The built-in prop-path type is accepted as well as core low-level types.
+
+`state.import(ref, values, append: string[] = null)` imports core parameter state, including nested arrays/custom elements and object transforms. It normalizes numeric values against the core schema; `append` names arrays whose existing contents are retained. Other supplied parameters replace their current values. This is an undoable API for importer scripts; use `state.setParam` for ordinary scalar edits.
 
 ### `converters.*`
 
@@ -526,3 +563,5 @@ See [Images](#images).
 |---|---|---|---|
 | `batch` | `commands: [{method, params}]`<br>`atomic: bool = true` | list | Runs the commands as a single undo step (see [Batches](#batches)) |
 | `api.methods` | - | list | Every method with its parameters |
+
+Spline-driven low-level elements keep kind `lowLevel`. Their point array is `spline`: for example `lowLevel.create(type="decal", points={"spline":[{"position":[0,0,0]},{"position":[0,0,10]}]})` in a core defining that type. Set curve parameters through `state.setParam`; allowed curve modes come from the core. Derived element data and export JSON include evaluated `spline.sections` and `spline.pieces`.

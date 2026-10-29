@@ -79,19 +79,22 @@ A container state is `{ "type": ..., "name": ..., "<slot>": <element state or li
 
 | Rule | Type | Description |
 |---|---|---|
+| `iterationScope` | string | `"path"` (default), or `"edge"`: restart placement on each nonzero polyline edge. |
 | `zPos` | float | Distance along the props line (measured on the line halfway between its two bounds). |
 | `xPos` | float | Position across the props line: 0 on the first bound, 1 on the second. |
 | `whileCondition` | bool | Placement continues while this is true. |
 | `ifCondition` | bool | Optional: a prop is placed at this step only if true. |
 | `meshIndex` | float | Index into the `meshes` list (clamped), for types with `maxMeshes` other than 1. |
 | `forward` | vec3 | Direction the prop faces (rotation around the vertical axis only). Default `localForward`. |
+| `meshTransform` | bool | Optional: the mesh is placed with the transform the core gives for it (see [Mesh transforms](#mesh-transforms)). Default false. |
+| `autoYOffset` | bool | Optional: if there is no core transform, the mesh is raised so that its lowest point sits on the line. Default true. |
 
 The placement loop, for `i = 0, 1, 2, ...`:
 
 1. set `i`, `lastX`, `lastZ` and evaluate the dynamic definitions;
 2. evaluate `xPos` and `zPos`, find the point and the local frame at that position;
 3. stop if `whileCondition` is false (or after 1000 props);
-4. if `ifCondition` is true (or missing), place the mesh (chosen with `meshIndex`) at the point, with its bottom on the line, facing `forward`;
+4. if `ifCondition` is true (or missing), place the mesh (chosen with `meshIndex`) at the point, facing `forward`, moved from the point as `meshTransform` and `autoYOffset` ask;
 5. `lastX = x`, `lastZ = z`.
 
 Variables of element types:
@@ -103,13 +106,26 @@ Variables of element types:
 | `lastX`, `lastZ` | float | Position of the previous iteration (0 at the first). |
 | `totalLength` | float | Length of the props line. |
 | `meshNum` | float | Number of meshes in the element's list (1 for single-mesh types). |
+| `pathForward` | vec3 | Current path tangent, including slopes. |
 | `localRight` | vec3 | Horizontal direction across the props line, pointing from the second bound to the first. |
 | `localForward` | vec3 | Direction along the props line. |
 | `localUp`, `worldUp`, `worldRight`, `worldForward` | vec3 | |
 
 For random placements use `rnd(min, max, seed)`: its sequences restart each time the road is rebuilt, so the props do not move at every rebuild.
 
-Props are put on layer 13 and exported with the road (`propLines`, see [Input and Output](Input-and-Output#export-format-ioexportedcity-ioexportedcitycs-and-cityencoderjson_export)).
+Props are put on layer 13 and exported with the road at their placement points (`propLines`, see [Input and Output](Input-and-Output#export-format-ioexportedcity-ioexportedcitycs-and-cityencoderjson_export)).
+
+## Standalone prop rules
+
+**Create → Prop rule** creates a freely placed rule (`propPath` in the API). It uses the same prop containers, elements and `roadPropRule` presets as a road, with editable ribbons instead of a road's generated props lines. A ribbon has two boundary lines; sections pair their points. Separate segments leave gaps in the placement area while retaining the spacing and maximum count across the ribbon. Each container has its own sequence.
+
+The editor supports adding, renaming and removing ribbons, adding/removing segments and paired sections, sharing or anchoring points, and a central move handle. Ribbon guides remain selectable without any prop meshes; clicking a generated prop edits its rule. Generated props are rebuilt, not saved as individual instances. Points, anchors, presets and transforms participate in undo/redo and save/load.
+
+An optional distance-reference point in every section of a segment changes where length is measured; interpolation still places props between the boundaries. Segments without a reference use their midpoint line. The **Use distance reference** checkbox enables the supplied references. A collapsed ribbon (both boundaries on the same line) is valid.
+
+Prop element `placementRules.iterationScope` is `"path"` by default. `"edge"` restarts the element's expressions for every nonzero polyline edge, with `i`, `lastX`, `lastZ` reset and `totalLength` equal to that edge's length. `pathForward` is the current normalized path tangent; its horizontal projection can be used by `forward` when a collapsed ribbon has no across direction. For example, `cross(worldUp, pathForward)` turns a prop a quarter turn from the tangent. The existing 1000-iteration guard applies to each sequence.
+
+Saved cities and export JSON have a separate `propPaths` array. Internally these elements reuse low-level point ownership and history; the reserved built-in type `__propPath` is independent of the core. Export records contain rule state, ribbon control points and evaluated `data.propLines`, using the ordinary mesh dictionary. Exporters decide whether to write a procedural path or its evaluated placements; a core's road-specific suppression of generated props must not silently suppress standalone rules.
 
 ## Mesh instances (`meshInstance.json`)
 
@@ -126,7 +142,8 @@ Settings shared by all hand-placed mesh instances:
     "placementRules": {
         "layer": "if(prop, 13, 11)",
         "placerLayerMask": "-1-2^if(prop, 13, 7)",
-        "autoYOffset": "prop"
+        "autoYOffset": "prop",
+        "meshTransform": "prop"
     }
 }
 ```
@@ -136,10 +153,19 @@ Settings shared by all hand-placed mesh instances:
 | `parametersInfo`, `uiInfo` | Parameters of every mesh instance, shown in the transform panel. Typical use: flags for the exporter (MM2 exports props and buildings to different files). |
 | `placementRules.layer` | Float expression: the [layer](Architecture-Overview#layers-collision-and-render) of the instance. |
 | `placementRules.placerLayerMask` | Float expression: the collision mask (bit *n* = layer *n*) used when placing the instance with the mouse. `-1-2^13` means "everything except layer 13". |
-| `placementRules.autoYOffset` | Boolean expression: if true, the mesh is raised so that its lowest point sits on the placement point. |
+| `placementRules.autoYOffset` | Boolean expression: if true, the mesh is raised so that its lowest point sits on the placement point (unless `meshTransform` gives a transform). |
+| `placementRules.meshTransform` | Optional boolean expression: if true, the mesh is placed with the transform the core gives for it (see [Mesh transforms](#mesh-transforms)); if the core gives none, `autoYOffset` applies. |
 | `placementRules.snapToSurface` | Optional boolean expression, for parametric objects (`props/parametric/`): if true, the object goes back on the surface under it (the layers of `placerLayerMask`) after being moved with the gizmo, after `objects.projectToGround`, and when placed by clicking (array points). A road or another surface less than 0.5 m under the terrain wins over the terrain, so that a point on an MM2 road (15 cm under the sidewalks) isn't put on a terrain covering it. Used with `allowPosition` `[true, false, true]` it keeps the objects on the ground (for example the points of the MM2 decals). |
 
 The first three rules are required. They can use the parameters and static definitions.
+
+In both cases the position of the instance (the one that is exported) stays the placement point: only the mesh under it is moved.
+
+## Mesh transforms
+
+A game may draw a mesh away from the point where it is placed: for example MM2 draws a prop (a banger) with the origin of its mesh at its centre of gravity, which is in the game's tuning files, not in the mesh. A core gives these transforms with an optional module, `server/mesh_transforms.py` (see [Core Python Integration](Core-Python-Integration#mesh-transforms)), and the placement rules of the mesh instances, parametric objects and props elements turn them on with `meshTransform`.
+
+The transform (position, rotation, scale, in the program's coordinates) goes from the placement point to the origin of the mesh, in the frame of the placed object: it moves and turns with it. It is asked once per mesh file and cached until the city is reloaded. Without one (no module, or the module returns `None`), `autoYOffset` applies.
 
 ## Parametric objects
 
