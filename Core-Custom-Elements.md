@@ -186,6 +186,8 @@ Spline-driven types also support [core-defined custom curves](Core-Splines), sha
 
 A type can define `spline` instead of a point tree or an editable mesh. The user places individual points, as for roads: the first click creates one point and drawing continues. The editor supports adding at either end, inserting before or after a selected point, moving and removing points. Splines have no road intersections, splitting or merging.
 
+While placing points, the placement reference is yellow: the last point when appending, the first when prepending, or the selected point when inserting before or after it. With no insertion reference, or when placement is disabled, points keep their normal colors. This editor highlight is not saved in the city.
+
 ```json
 {
     "createMenu": { "direct": true },
@@ -209,8 +211,11 @@ Geometry uses the [road component format](Core-Roads), including local definitio
 |---|---|
 | `curveTypes`, `defaultCurveType` | Allowed curve IDs and the initial mode: `0` Bézier, `1` Hermite, `2` low-poly, or a registered [custom curve ID](Core-Splines). The list must be nonempty and contain the default. |
 | `segments`, `segmentsPer100m` | Initial smooth-curve resolution, fixed or per 100 m. Low-poly uses the control points directly. |
+| `line`, `controlLine` | Optional line styles with `color` (default `"yellow"`) and `always` (default `false`, shown only while editing). `line` styles the evaluated spline; omitting it keeps the default editing line. `controlLine` adds a straight control polygon only when configured. |
+| `line.heightOffset`, `controlLine.heightOffset` | Vertical offset in world units along +Y, default `0`, applied to the displayed line and its picking collider. Use a small positive value to lift the line above uneven ground. Control points, derived sections, meshes and export data keep their original heights. |
+| `line.trimStart`, `line.trimEnd` | Counts of control-point spans to omit from the beginning/end of the displayed spline, default `0`; negative values act as `0`. Boundaries use the curve's control-point parameters (Bernstein weight peaks for Bezier). If no span remains, the line is hidden. Picking follows the displayed line. All controls still shape the curve, and derived sections, meshes and export data are unaffected. |
 | `projectPoints`, `projectSections` | Project placed/moved control points and/or evaluated sections onto surfaces. Point projection preserves recorded heights during undo and redo. |
-| `projectionMask` | Surface collision mask, default terrain and generated geometry (`136`). The element's own collider is excluded. |
+| `projectionMask` | Surface collision mask, default terrain and generated geometry (`136`). The element's own collider is excluded. For `projectSections`, the queries also include mesh instances whose type enables `projectionSurface`, and the core's `surfaceProjectionTerrainFallbackOnly` setting decides whether terrain competes with city geometry or is only a fallback (an explicitly terrain-only mask stays terrain-only). With `projectSections`, the clicks placing the points (preview and Ctrl snapping included) and `projectPoints` follow the same rule, so the points go where the sections go (e.g. an MM2 decal on a road covered by the terrain); anchors and point links keep their hit priority. Without it, the clicks hit the visible surface and `projectPoints` uses the placement rule of the clicked points: the highest surface, except a surface less than 0.5 m under the terrain. A hidden terrain (*View→Hide terrain grid*) can't be clicked and isn't used by `projectPoints`. |
 | `maxMiter` | Corner width multiplier limit, default `2`. |
 | `maxSectionLength` | Split evaluated spans longer than this distance; `0` disables the limit. |
 | `independentSegments` | Evaluate components separately for each span. `z` starts at zero and `totalLength` is that span's length; caps remain at the whole spline's ends. Default `false`: continuous component geometry. |
@@ -240,6 +245,7 @@ A type with `meshInstance` is a type of the **mesh instances**: the meshes place
 | Setting | Meaning |
 |---|---|
 | `placementRules` | Required: the layer, placer mask, automatic Y offset, mesh transform and snap to surface of the instances, as for the parametric objects (see [Core Props and Objects](Core-Props-and-Objects#placement-rules)). The expressions can use the parameters of the type. |
+| `projectionSurface` | Default `false`. All instances of this type are additional targets for the projected spline sections (`projectSections`), using their transformed mesh colliders. This also works while an instance is selected. It adds physics-only bit 20 without changing the normal selection/render layer; reserve that bit for projection targets. It does not make the instance itself snap to a surface. |
 | `massPlacement` | Default `false`. The placement panel can place several instances at once in a radius and erase them in a radius (only the instances of the same type); `meshes.scatter` and `meshes.eraseInRadius` need it too. |
 | `randomRotation` | Default `true`. The placement panel can give the new instances a random yaw. |
 | `namePrefix` | Default `"Mesh"`. The names of the new instances are `<prefix> N (<mesh>)`. |
@@ -256,6 +262,8 @@ The `ui.json` has these built-in groups:
 The placement panel keeps the parameters of the next instances, one set for each type. A city whose instances have no type, or a type the core doesn't have, gets the first type (by name) with a warning; a core migration should set the type instead (as the MM2 one does from its former `prop` flag).
 
 In the export JSON, `meshInstances` have `type` (null for the parametric objects).
+
+Projected spline sections refresh after a target mesh is created, moved, rotated, scaled, replaced, deleted or switched to another type, including undo/redo and reload. API replies and exports wait for physics synchronization before returning the derived geometry. Authored control points keep their existing placement/move projection rules.
 
 ## Converters
 
