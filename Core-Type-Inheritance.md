@@ -17,7 +17,7 @@ roads/psdlTunnel/
     └── tunnelLights.json
 ```
 
-**Single file types** (props elements, props containers, parametric objects, custom types) use the same keys in their file:
+**Single file types** (props elements, props containers, parametric objects, custom city properties types) use the same keys in their file:
 
 ```json
 {
@@ -33,7 +33,7 @@ roads/psdlTunnel/
 
 A parent that doesn't exist, a name with a path in it, and a cycle (a type extending itself, directly or through other types) are errors, reported when the types are loaded.
 
-`cityProperties` and `props/meshInstance.json` have a single type each, so they don't support inheritance.
+`cityProperties` has a single type, so it doesn't support inheritance. The mesh instance types are custom element types (`customElements`).
 
 ## How the files are inherited
 
@@ -139,7 +139,7 @@ The elements of the exported city have the name of their own type. The export JS
 ]
 ```
 
-`category` is the folder of the type inside `elements` (`roads`, `intersections`, `terrainPatches/terrainPatches`, `terrainPatches/borderMeshes`, `buildings`, `buildingBlocks`, `props/elements`, `props/containers`, `props/parametric`, `customTypes`). In Python:
+`category` is the folder of the type inside `elements` (`roads`, `intersections`, `terrainPatches/terrainPatches`, `terrainPatches/borderMeshes`, `buildings`, `buildingBlocks`, `props/elements`, `props/containers`, `props/parametric`, `customCityPropertiesTypes`, `customElements`). In Python:
 
 ```python
 ancestries = {(t['category'], t['name']): t['ancestry'] for t in data.get('typeAncestry', [])}

@@ -23,9 +23,9 @@ Create `Files/cores/<CoreName>/` (the folder name is the core's permanent identi
 │   ├── roads/  intersections/  sharedComponents/
 │   ├── terrainPatches/terrainPatches/  terrainPatches/borderMeshes/
 │   ├── buildings/  buildingBlocks/
-│   ├── props/elements/  props/containers/  props/parametric/  props/meshInstance.json
+│   ├── props/elements/  props/containers/  props/parametric/
 │   ├── cityProperties/
-│   └── customTypes/
+│   └── customCityPropertiesTypes/
 ├── templates/_common/preferences.json
 ├── templates/<Template>/presets.json
 └── pythonInfo/imports.txt, requirements.txt, licenses.txt
@@ -65,10 +65,10 @@ Create a building type (`line_*`, `building_*`, `side_*` files, with `uMult`/`vM
 
 ## Step 7: props, mesh instances, city properties
 
-* `props/meshInstance.json`: the parameters and placement rules of hand-placed meshes.
+* `customElements/<type>/` with a `meshInstance` setting: the types of the hand-placed meshes, with their parameters and placement rules (see [Core Custom Elements](Core-Custom-Elements#mesh-instance-elements)). A core needs at least one to place meshes.
 * Props element and container types, if roads should get props automatically; add the container names to the road types' `propsContainers`, and the `EDIT_PROP_CONTAINER_<NAME>` strings.
 * Parametric object types in `props/parametric/` for every `objectInstance` parameter.
-* `cityProperties/` (`parameters.json`, `ui.json`, `settings.json` with `injectableParameters: []`) and any custom type.
+* `cityProperties/` (`parameters.json`, `ui.json`, `settings.json` with `injectableParameters: []`) and any custom city properties type.
 
 See [Core Props and Objects](Core-Props-and-Objects) and [Core City Properties](Core-City-Properties).
 
