@@ -22,7 +22,7 @@ Helpers: deep cloning of arrays, `DeJsonify` (converts Newtonsoft `JObject`/`JAr
 
 ### `PresetManager` (`PresetManager.cs`)
 
-Reads and writes `presets.json` in the city folder (deserialized into a `PresetContainer`). Presets are grouped by category (`road`, `intersection`, `rail`, `propElem`, `propContainer`, `roadPropRule`, `buildingLine`, `building`, `buildingSide`, `buildingBlock`, `terrainPatchBorderMesh`, ...; a category is created on first use). The first preset of each category is the default one and cannot be deleted; the others are kept sorted by name. `GetPreset(type, index)` returns a clone flagged as changed. `lastIntersection` remembers the last intersection state so that new intersections copy it. See [Core Templates and Presets](Core-Templates-and-Presets).
+Reads and writes `presets.json` in the city folder (deserialized into a `PresetContainer`). Presets are grouped by category (`road`, `intersection`, `rail`, `props/<type>`, `roadPropRule`, `buildingLine`, `building`, `buildingSide`, `buildingBlock`, `terrainPatchBorderMesh`, ...; a category is created on first use). The first preset of each category is the default one and cannot be deleted; the others are kept sorted by name. `GetPreset(type, index)` returns a clone flagged as changed. `lastIntersection` remembers the last intersection state so that new intersections copy it. See [Core Templates and Presets](Core-Templates-and-Presets).
 
 ### `MeshManager` (`MeshManager.cs`)
 
@@ -50,7 +50,7 @@ For a short synthetic editing benchmark and dependency checks, set `KM2_SELFTEST
 
 A road is a curve through a list of control points (`points`, handle nodes the user can move) and optionally connected to an `Intersection` at each end.
 
-* **States**: `state` (the road type parameters and the built-in road settings, shared with presets), `instanceState` (parameters marked `instanceSpecific`, never copied by presets) and `runtimeState` (computed values: whether the road has intersections, their positions and road counts, start/end directions). Rail parameters are stored as a container (`SetRailState`).
+* **States**: `state` (the road type parameters and the built-in road settings, shared with presets), `instanceState` (the values of the spline and the parameters marked `instanceSpecific`, never copied by presets) and `runtimeState` (computed values: whether the road has intersections, their positions and road counts, start/end directions). Rail parameters are stored as a container (`SetRailState`).
 * **Curve**: `UpdateLine` reads the control points (projecting them on the terrain if `project`/`projectAll` is set) and, if anything changed, `RebuildLine` samples the curve (`GeometryHelper.GetPointOnCurve` with the `curveType`: Bézier, Hermite or low-poly) into `curvePoints`, applies the optional low-pass filter (`lpf`) and flags the attached intersections for a rebuild.
 * **Segments**: `GetSegments` returns the number of sections: the number of points for low-poly curves, 2 for straight two-point roads whose type allows it (`canBeSimplified` getter), the `segments` setting, or `segments` per 100 m.
 * **Mesh**: `RebuildMesh` fills the runtime state, moves the road ends back by the intersection sizes (not on a seamless intersection, see below), and passes everything to its `RoadGenerator`. Afterwards it updates the terrain anchors along the road edges (`anchorManager`).

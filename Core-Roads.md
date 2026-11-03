@@ -70,6 +70,7 @@ A core that builds every vertex from `v<n>`, `localRight` and `localUp` needs no
 | `variableSections` | no | If true, the dynamic definitions are evaluated before computing each section's vertices, so offsets can vary along the road (by default they only use parameters and static definitions). |
 | `allowYaw` | no | Default true. If false, the yaw of the control points has no effect on roads of this type (see [Rotated sections](#rotated-sections)). |
 | `allowRoll` | no | Default true. If false, the roll of the control points has no effect on roads of this type. |
+| `yawRequires`, `rollRequires` | no | Name of a `bool` city property [injected on roads](Core-City-Properties#injectable-parameters). While it is off, the yaw or the roll can't be edited in the editor (its field and the rotation gizmo axis are disabled). This only limits the editing: a value already set still applies and is exported, and the API can still set it. |
 | `anchors` | no | Vec3 expression array: one terrain anchor line per entry (evaluated at every section). Usually the outer edges of the road. Components can add more. Without anchors, terrain patches and building lines cannot snap to the road. |
 | `endAnchors` | no | Vec3 expression array, evaluated at the first and the last section: the points of the road end, from left to right. The intersection at that end turns them into an anchor line across the end of the road (points within 1 cm of the previous one are skipped), for the points of the custom elements only (see [Core Custom Elements](Core-Custom-Elements#control-points)): e.g. all the points of the end section of a road converted to custom elements, not only the ones on the anchors of the junctions. These anchors are not shown to the terrain patches and building lines, nor used by the city-wide generators. |
 | `components` | yes | List of `{name, condition}`: the components of the road, in drawing order. The condition is a boolean expression evaluated per section; it can depend on dynamic variables. |
@@ -102,7 +103,21 @@ A getter that is missing, or points to a missing definition, logs a warning once
 
 ### Built-in parameters
 
-Besides the core's parameters, every road has these built-in state properties (edited in `mainGroup` and `intersectionGroup`): `type`, `segments`, `segmentsPer100m`, `project`, `projectAll`, `lpf` (smoothing), `makeCoplanar`, `pointPlaneTreshold`, `adjustLowPolyWidth`, `curveType` (0 Bézier, 1 Hermite, 2 low-poly), `subdivideEqually`, `hermiteTension`, `startCrosswalkSize`, `endCrosswalkSize`, `startIntersectionAdd`, `endIntersectionAdd`, `startIntersectionTexture`, `endIntersectionTexture`, `propRule`; and in the instance state `startIntersectionStart`, `startIntersectionEnd`, `endIntersectionStart`, `endIntersectionEnd`, `intersectionMove`, `startConnectionHeight`, `endConnectionHeight`, `startConnectionHeightAuto`, `endConnectionHeightAuto`. Preset values for them should be provided by the templates.
+Besides the core's parameters, every road has these built-in state properties (edited in `mainGroup` and `intersectionGroup`): `type`, `pointPlaneTreshold`, `startCrosswalkSize`, `endCrosswalkSize`, `startIntersectionAdd`, `endIntersectionAdd`, `startIntersectionTexture`, `endIntersectionTexture`, `propRule`. Preset values for them should be provided by the templates.
+
+These are in the instance state, so presets never store or change them: the values of the spline, `segments`, `segmentsPer100m`, `project`, `projectAll`, `lpf` (smoothing), `makeCoplanar`, `adjustLowPolyWidth`, `curveType` (0 Bézier, 1 Hermite, 2 low-poly), `subdivideEqually`, `hermiteTension`; and `startIntersectionStart`, `startIntersectionEnd`, `endIntersectionStart`, `endIntersectionEnd`, `intersectionMove`, `startConnectionHeight`, `endConnectionHeight`, `startConnectionHeightAuto`, `endConnectionHeightAuto`.
+
+A road created in the editor takes the values of the spline from the last road selected (for the session, a loaded city starts over), keeping the curve type only if its type allows it and `makeCoplanar` only if its type shows it. It also takes the instance-specific parameters of the core marked `reuseInNewRoads` (see [Parameters and UI](Parameters-and-UI)). Otherwise, and always for a road created with the API, they are the initial values in the `settings.json` of its road type:
+
+| Setting | Default | Sets |
+|---|---|---|
+| `defaultCurveType` | `0` | `curveType` |
+| `segments`, `segmentsPer100m` | `10`, `false` | The same properties |
+| `hermiteTension`, `subdivideEqually` | `0.5`, `false` | The same properties |
+| `project`, `projectAll` | `true`, `false` | The same properties |
+| `lpf` | `0` | The smoothing iterations |
+| `adjustLowPolyWidth` | `false` | The same property |
+| `makeCoplanar` | `false` | The same property. It applies even if the type hides it, so set it only on the types using it |
 
 ### Per-end parameters
 
@@ -210,7 +225,7 @@ Lane points follow the road's point order. Swapping the bounds changes the place
 ]
 ```
 
-A props line is a strip along the road, between two bounds, where props are placed. `containerName` must be one of the road type's `propsContainers`. The bounds are evaluated at each section; props are placed by distance along the middle of the strip, and by position across it (0 = first bound, 1 = second bound), according to the props element types (see [Core Props and Objects](Core-Props-and-Objects)). The props line bounds are also exported as `props_<container>_start` and `props_<container>_end` lanes.
+A props line is a strip along the road, between two bounds, where props are placed. `containerName` must be one of the road type's `propsContainers`. The bounds are evaluated at each section; props are placed by distance along the middle of the strip, and by position across it (0 = first bound, 1 = second bound), according to the props types (see [Core Props and Objects](Core-Props-and-Objects)). The props line bounds are also exported as `props_<container>_start` and `props_<container>_end` lanes.
 
 Users enable containers and fill them in the road's props tab (`propsGroup`). Each container needs the string `EDIT_PROP_CONTAINER_<NAME>` (container name in upper case).
 

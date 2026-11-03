@@ -94,11 +94,11 @@ A reference (`ref` in the method reference) is one of:
 | `{"line": <ref>, "building": 0, "side": "front", "block": 1}` | a block of the block dictionary of a side |
 | `{"patch": <ref>, "borderMesh": 0}` | a border mesh of a terrain patch |
 | `{"road": <ref>, "container": "right"}` | a props container of the prop rule of a road |
-| `{"road": <ref>, "container": "right", "list": "elements", "index": 0}` | a props element (no `index`: the element of a list with a single one) |
+| `{"road": <ref>, "container": "right", "list": "elements", "index": 0}` | a props element of a list of the container |
 | `{"parent": <ref>, "param": "trafficCars", "index": 0}` | an element of an array parameter (no `index`: a custom city properties parameter) |
 | `{"owner": <ref>, "object": "trafficLight", "path": ["races.0"]}` | a parametric object (an `objectInstance` parameter) of a road or of the city properties; `path` lists the array elements leading to it, from the owner |
 
-The kinds are `road`, `intersection`, `terrainPatch`, `buildingLine`, `meshInstance`, `terrainPoint`, `cityProperties`, `propPath`, and for the parts of elements `building`, `buildingSide`, `buildingBlock`, `borderMesh`, `propContainer`, `propElement`, `arrayElement`, `customCityProperties`, `parametricObject`.
+The kinds are `road`, `intersection`, `terrainPatch`, `buildingLine`, `meshInstance`, `terrainPoint`, `cityProperties`, `customElement`, and for the parts of elements `building`, `buildingSide`, `buildingBlock`, `borderMesh`, `props`, `arrayElement`, `customCityProperties`, `parametricObject`.
 
 ### Points
 
@@ -286,7 +286,7 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 |---|---|---|---|
 | `presets.delete` | `category: string`<br>`name: string` | - | Deletes a preset (not the default one); linked elements, including enabled custom element types, are unlinked from it |
 | `presets.get` | `category: string`<br>`name: string` | state | The values of a preset |
-| `presets.list` | `category: string` | string[] | The names of the presets of a category (road, intersection, buildingLine, building, buildingSide, buildingBlock, terrainPatchBorderMesh, propContainer, propElem, roadPropRule, or a container such as rail); the first one is the default |
+| `presets.list` | `category: string` | string[] | The names of the presets of a category (road, intersection, buildingLine, building, buildingSide, buildingBlock, terrainPatchBorderMesh, props/<type> for the props types, roadPropRule, or a container such as rail); the first one is the default |
 | `presets.save` | `category: string`<br>`name: string`<br>`values: state` | - | Saves a preset with the given values (overwriting the one with the same name) |
 | `presets.sync` | `category: string`<br>`name: string` | - | Gives the current values of a preset to linked roads, intersections, building parts or enabled custom element types |
 
@@ -306,7 +306,7 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 
 | Method | Parameters | Result | Description |
 |---|---|---|---|
-| `elements.convert` | `elements: ref[]`<br>`converter: string` | object | Converts elements to custom elements with a converter of the core (converters.list): the converter replaces them (roads and intersections become ghosts: hidden, not exported, kept for the elements connected to them; the other elements are deleted; some converters change existing custom elements instead). Returns the ids of the custom elements created, then the ones changed |
+| `elements.convert` | `elements: ref[]`<br>`converter: string` | object | Converts elements to custom elements with a converter of the core (converters.list): the converter replaces them (roads and intersections become ghosts: hidden, not exported, kept for the elements connected to them; the other elements are deleted; some converters change existing elements instead). Returns the ids of the custom elements created, then of the elements changed |
 | `elements.geometry` | `ref: ref` | object | The generated geometry of a road, intersection, terrain patch, building line (with its buildings), mesh instance or parametric object, as in the export JSON (base64 arrays), with the materials and meshes it references |
 | `elements.get` | `ref: ref`<br>`derived: bool = false` | object | An element as stored in the saved city (ids as references); derived: also the data computed from it (curve, anchors, buildings...) |
 | `elements.list` | `kind: string = null`<br>`name: string = null`<br>`type: string = null` | list | The elements of the city (optionally of a kind, with a name or of a type): id, kind, name, type |
@@ -339,7 +339,7 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 | `state.schema` | `ref: ref` | object | The parameters of the core and the built-in properties an element or part of one can have, and its types and presets |
 | `state.setBuiltin` | `ref: ref`<br>`name: string`<br>`value: any` | object | Sets a built-in property (see state.schema), e.g. the curve type of a road or the slices of a building side |
 | `state.setParam` | `ref: ref`<br>`name: string`<br>`value: any` | object | Sets a parameter of the core (bool, int, float, enum, string, texture, mesh) |
-| `state.setType` | `ref: ref`<br>`type: string` | object | Changes the type: the other values are kept (the missing ones read as defaults) |
+| `state.setType` | `ref: ref`<br>`type: string` | object | Changes the type: the other values are kept (the missing ones read as defaults). A props state keeps only what its new type allows, see [Core Props and Objects](Core-Props-and-Objects) |
 
 ### `roads.*`
 
@@ -442,33 +442,11 @@ Spline-driven custom elements keep kind `customElement`. Their point array is `s
 | `customElement.setPropRule` | `element: ref`<br>`rule: object = null` | - | Sets the prop rule of a custom element of a type with props containers (rule: {container: props container state, as in the prop rules of the roads}, null to remove it); the props are placed along the prop lines of its geometry |
 | `customElement.setUV` | `element: ref`<br>`vertex: int`<br>`uv: vec2` | - | Sets the texture coordinates of a vertex of the mesh (types with editable uvs) |
 
-### `propPaths.*`
+### Prop placers
 
-Standalone rules are kind `propPath`. They reuse the custom element point paths shown by `elements.get(derived: true)`, such as `ribbons.0.segments.0.sections.1.start`. The `road` field of a props-container/element reference also accepts a prop-path owner.
+[PropPlacers](Core-Prop-Placers) use `customElement.create` and the normal `customElement.*` point, move, attachment and delete methods. Their point arrays are `spline` or `perimeter`; state includes `projectToGround`, spline settings and `propRule`, or polygon `seed` and `models`. Core-defined strip restrictions and model caps also apply to API edits and presets. Use `state.import` for nested model arrays and `state.setParam` for scalar values. Scoped strip profiles are reflected in the prop-element state schema. Props-container/element references accept custom-element owners through their existing `road` owner field.
 
-| Method | Parameters | Result | Description |
-|---|---|---|---|
-| `propPaths.create` | `ribbons: object`, `rule: object = null`, `name: string = null` | int | Creates a rule; ribbons map container names to segments, each a list of `{start, end, reference?}` point targets. References must cover the whole segment if supplied. |
-| `propPaths.setRibbons` | `element: ref`, `ribbons: object` | - | Replaces ribbon geometry. |
-| `propPaths.setRule` | `element: ref`, `rule: object` | - | Replaces rule state, retaining ribbons and creating defaults for new containers. |
-| `propPaths.move` | `element: ref`, `offset: vec3 = null`, `position: vec3 = null` | int | Moves the rule, respecting shared/anchored points. |
-| `propPaths.delete` | `element: ref` | - | Deletes the owner and generated props. |
-| `propPaths.insert` / `remove` | `element: ref`, `array: string`, `index: int` (optional for insert), `position: vec3 = null` (insert only) | object / - | Adds/removes segments or paired sections using point-array paths. |
-| `propPaths.renameRibbon` / `removeRibbon` | `element: ref`, `index: int`, `name: string` (rename only) | - | Updates ribbon geometry and its container together. At least one ribbon remains. |
-| `propPaths.movePoint` | `element: ref`, `path: string`, `position: vec3` | - | Moves a ribbon point. |
-| `propPaths.attachPoint` | `element: ref`, `path: string`, `to: point = null`, `line: int[] = null`, `column: int = null` | int | Shares/anchors a ribbon point. |
-| `propPaths.detachPoint` | `element: ref`, `path: string` | int | Detaches a ribbon point. |
-
-```json
-{"method":"propPaths.create","params":{"ribbons":{"main":[[
-  {"start":{"position":[0,0,0]},"end":{"position":[2,0,0]}},
-  {"start":{"position":[0,0,20]},"end":{"position":[2,0,20]}}
-]]},"rule":{"main":{"type":"line","element":{"type":"line","mesh":"geometry/prop.obj","start":0,"elemDistance":5,"maxNumber":10,"xPos":0.5}}}}}
-```
-
-The example's prop types are supplied by the core. A rule with no enabled container remains a selectable ribbon.
-
-`customElement.import(data)` applies the `points`/`elements` payload described in [Core Custom Elements](Core-Custom-Elements#converters), returning `{points: {localId: apiId}, elements: {localId: apiId}}`. It checks local IDs, references, meshes and cyclic attachments before applying. `updates`, `replace` and procedural `source` are forbidden. The normal 1 cm welding/anchor behavior applies; `weld: false` preserves a distinct new point. One local ID used repeatedly always shares that point. The built-in prop-path type is accepted as well as core custom element types.
+`customElement.import(data)` applies the `points`/`elements` payload described in [Core Custom Elements](Core-Custom-Elements#converters), returning `{points: {localId: apiId}, elements: {localId: apiId}}`. It checks local IDs, references, meshes and cyclic attachments before applying. `updates`, `replace` and procedural `source` are forbidden. The normal 1 cm welding/anchor behavior applies; `weld: false` preserves a distinct new point. One local ID used repeatedly always shares that point.
 
 `state.import(ref, values, append: string[] = null)` imports core parameter state, including nested arrays/custom city properties and object transforms. It normalizes numeric values against the core schema; `append` names arrays whose existing contents are retained. Other supplied parameters replace their current values. This is an undoable API for importer scripts; use `state.setParam` for ordinary scalar edits.
 
@@ -495,7 +473,7 @@ Every mesh instance has a mesh instance type (see [Core Custom Elements](Core-Cu
 | `meshes.create` | `mesh: string`<br>`position: vec3`<br>`type: string = null`<br>`settings: state = null`<br>`rotation: vec3 = null`<br>`scale: vec3 = null`<br>`randomRotation: bool = false`<br>`onGround: bool = false` | int | Places a mesh instance of a mesh instance type (type: optional if the core has only one, or if the settings have it; onGround: on the layers the instances of the type are placed on) |
 | `meshes.delete` | `mesh: ref` | - | Deletes a mesh instance |
 | `meshes.eraseInRadius` | `center: vec3`<br>`radius: number`<br>`type: string = null`<br>`settings: state = null` | int | Deletes the mesh instances of the type within the radius (like the delete mode of the mesh tool; only for the types with massPlacement), returns how many |
-| `meshes.projectToGround` | `mesh: ref` | - | Puts a mesh instance on the ground under it (with the terrain hidden, on the surfaces it is placed on without the terrain, or at the zero height) |
+| `meshes.projectToGround` | `mesh: ref` | - | Puts a mesh instance on the ground under it, on the surfaces it is placed on (with the terrain hidden, on those without the terrain, or at the zero height) |
 | `meshes.replaceMesh` | `mesh: ref`<br>`newMesh: string` | int | Replaces the mesh of a mesh instance, keeping its transform (and id) |
 | `meshes.scatter` | `mesh: string`<br>`center: vec3`<br>`radius: number`<br>`count: int`<br>`type: string = null`<br>`settings: state = null`<br>`randomRotation: bool = false` | int[] | Places count mesh instances at random points within the radius, on the ground (like the multiple placement of the mesh tool; only for the types with massPlacement) |
 | `meshes.setType` | `mesh: ref`<br>`type: string` | - | Switches a mesh instance to one of the compatible types of its type (compatibleTypes): the parameters of both types are kept |
@@ -507,7 +485,7 @@ Every mesh instance has a mesh instance type (see [Core Custom Elements](Core-Cu
 |---|---|---|---|
 | `objects.delete` | `object: ref` | - | Deletes the array element of a parametric object (the other parametric objects are generated by their element and can't be deleted) |
 | `objects.get` | `object: ref` | object | A parametric object: its mesh and its transform relative to its base |
-| `objects.projectToGround` | `object: ref` | - | Puts a parametric object on the ground under it (on the layers it is placed on, if its type snaps to them; with the terrain hidden, on the surfaces it is placed on without the terrain, or at the zero height) |
+| `objects.projectToGround` | `object: ref` | - | Puts a parametric object on the ground under it, on the surfaces it is placed on (with the terrain hidden, on those without the terrain, or at the zero height) |
 | `objects.setMesh` | `object: ref`<br>`mesh: string` | - | Replaces the mesh of a parametric object (if it allows a custom one) |
 | `objects.setTransform` | `object: ref`<br>`localPosition: vec3 = null`<br>`localRotation: vec3 = null`<br>`localScale: vec3 = null` | - | Sets the transform of a parametric object relative to its base (rotation: euler angles in degrees), on the axes it allows |
 
@@ -515,12 +493,12 @@ Every mesh instance has a mesh instance type (see [Core Custom Elements](Core-Cu
 
 | Method | Parameters | Result | Description |
 |---|---|---|---|
-| `props.element.meshes.add` | `element: ref`<br>`mesh: string` | - | Adds a mesh to the meshes of a props element |
-| `props.element.meshes.remove` | `element: ref`<br>`index: int` | - | Removes a mesh from a props element |
-| `props.element.meshes.set` | `element: ref`<br>`index: int`<br>`mesh: string` | - | Replaces a mesh of a props element |
+| `props.element.meshes.add` | `element: ref`<br>`mesh: string` | - | Adds a mesh to the list of meshes of a props element |
+| `props.element.meshes.remove` | `element: ref`<br>`index: int` | - | Removes a mesh from the list of meshes of a props element |
+| `props.element.meshes.set` | `element: ref`<br>`index: int`<br>`mesh: string` | - | Replaces a mesh of the list of meshes of a props element |
 | `props.element.setMesh` | `element: ref`<br>`mesh: string` | - | Sets the mesh of a props element with a single one |
-| `props.elements.add` | `container: ref`<br>`list: string` | int | Adds a props element (the first preset of an allowed type) to a list of a props container, returns its index (-1 for the lists with a single element) |
-| `props.elements.remove` | `container: ref`<br>`list: string`<br>`index: int` | - | Removes a props element from a list of a props container |
+| `props.elements.add` | `container: ref`<br>`list: string` | int | Adds a props element (the first preset of its first allowed type) to a list of a props container or element, returns its index |
+| `props.elements.remove` | `container: ref`<br>`list: string`<br>`index: int` | - | Removes a props element from a list of a props container or element |
 
 ### `terrain.*`
 

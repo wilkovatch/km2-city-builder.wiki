@@ -76,6 +76,8 @@ Exporting the city for the game is described in [Exporting](#exporting).
 
 ## Navigating and editing
 
+Open *Help→Controls* for a reference with the current key and mouse mappings, the active camera scheme and mouse emulation. The Editing tab also shows the transform shortcuts enabled for the current selection. The reference is refreshed each time it opens.
+
 ### Camera
 
 There are two camera control schemes, selectable in *Settings→Preferences→Controls*.
@@ -327,6 +329,8 @@ The *High floors count* and *Low floors count* parameters control how many of th
 
 To place a mesh, select its type in the *Create* menu (for Midtown Madness 2, *Individual props* or *INST mesh*), select a mesh from the list (you can search it by name), click *Start placement*, then click on the ground to place one or more copies of it.
 
+To set its heading as you place it, keep the placement click held and drag the mouse. The mesh stays where you placed it and faces the cursor projected onto the horizontal plane at its height. Release the click to keep that heading. With *Edit* → *Snap to grid* (G) enabled, the heading snaps to 15° increments; you can toggle snapping while dragging. This also works for objects such as race checkpoints and opponent start cars, and for single-point custom elements, when their vertical rotation axis is unlocked. A click without dragging keeps the initial rotation; mass placement keeps its painting behavior. Placement and rotation are one undo step.
+
 ![The mesh list](images/mesh-list-panel.png)
 
 To change the position, rotation or scale of a placed mesh, exit the placement mode (click *Close* or press Escape) and click on the mesh. You can then move it (click *Move* or press W), rotate it (click *Rotate* or press E) and scale it (click *Scale* or press R), or enter the values by hand in the panel. Turn on *Edit* → *Snap to grid* (G) to apply the transforms in incremental steps (e.g. move snapped to the grid).
@@ -345,7 +349,7 @@ Props can also be placed automatically along roads with *prop rules*, in the *Pr
 
 To edit the city-wide properties, select *Edit→City properties*. They include the name of the city and other properties defined by the core (e.g. the traffic light models, or the races).
 
-Some of these properties (depending on the core, e.g. races) contain objects that are only used in a certain context (e.g. the opponents and waypoints of a race). To avoid cluttering the city with objects that are not meant to be used together, the objects of these *containers* are only shown while the container is selected. While a container is selected, a blue entry appears in the menu bar: to deselect and hide it, select *N container(s) selected→Deselect \<container\>*.
+Some of these properties (depending on the core, e.g. races) contain objects that are only used in a certain context (e.g. the opponents and waypoints of a race). To avoid cluttering the city with objects that are not meant to be used together, the objects of these *containers* are only shown while the container is selected. While a container is selected, a blue entry appears in the menu bar: to go back to its panel, select *N container(s) selected→Edit \<container\>*, and to deselect and hide it, select *N container(s) selected→Deselect \<container\>* (the core can use more specific names for these entries).
 
 ## Exporting
 

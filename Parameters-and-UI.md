@@ -36,10 +36,12 @@ Definitions and loop variables are described in [Expression Language](Expression
 | `tooltip` | String key of the tooltip (optional). |
 | `container` | Optional group name. The parameter's full name becomes `<container>_<name>`, which is the name to use in expressions and in `ui.json`. All parameters of a container can be saved and loaded as one preset with a `PRESET_<container>` UI element (MM2 uses it for railings: `rail_type`, `rail_height`, ...). Do not use underscores in container names or in the names of parameters inside a container. |
 | `instanceSpecific` | If true, the value belongs to this element only and presets never overwrite it (for example a block number or a per-road traffic rule). Roads, intersections, building lines and terrain patch border meshes store it in a separate *instance state*. Custom elements keep it in their single state and exclude it from presets; reference parameters of custom element types are always instance-specific. |
+| `reuseInNewRoads` | For an `instanceSpecific` parameter of a road type: a road created in the editor takes its value from the last road selected, with the values of its spline (see [Core Roads](Core-Roads#built-in-parameters)). The other instance-specific parameters start empty. |
 | `enumLabels` | For `enum`: string keys of the options. |
 | `arrayProperties` | For `array`, see below. |
 | `customCityPropertiesType` | For `customCityProperties`: name of a file in `customCityPropertiesTypes/`. |
 | `objectInstanceSettings` | For `objectInstance`, see [Core Props and Objects](Core-Props-and-Objects#parametric-objects). |
+| `range` | For `float` and `int` in a props type: the inclusive `[minimum, maximum]` and optionally the step, checked by the [prop placers](Core-Prop-Placers). |
 | `defaultValueInArray` | Default value of the parameter when it is part of an array element or custom city properties and a new element is added. For `float`, `int` and `enum` write it with a decimal point (`5.0`), otherwise it is rejected with a warning. |
 
 ### Parameter types
@@ -47,8 +49,8 @@ Definitions and loop variables are described in [Expression Language](Expression
 | Type | Editor field | Value in state | In expressions |
 |---|---|---|---|
 | `bool` | Checkbox | `true`/`false` | float variable, 0 or 1 |
-| `float` | Decimal input | number | float variable |
-| `int` | Integer input | integer | float variable |
+| `float` | Decimal input (empty is 0) | number | float variable |
+| `int` | Integer input (empty is 0) | integer | float variable |
 | `enum` | Dropdown (`enumLabels`) | index of the option | float variable |
 | `string` | Text input | string | — |
 | `texture` | Texture field + selector | relative texture path | — (referenced by name in `textures` lists) |
@@ -56,6 +58,7 @@ Definitions and loop variables are described in [Expression Language](Expression
 | `vec2`, `vec3` | none | vector | vector variable |
 | `array` | Editable list | array of states | — |
 | `customCityProperties` | Button opening a sub-panel | nested state | — |
+| `meshList` | List of meshes with thumbnails, with Add, Change, Delete and Add empty buttons | list of strings | — |
 | `objectInstance` | Button selecting the placed object | nested state | — |
 | `reference` | Reference field: the name of the element, **Pick** (then click the element in the city: the handle under the mouse is green on the elements it accepts, red on the others; Pick again or Escape cancels) and **X** (no element). Also set by the converters and the API (`state.setParam` with the id of the element) | `{"kind": ..., "id": ...}`: another element of the city (`referenceTypes`: the kinds it accepts, `road`, `intersection`, `terrainPatch`, `buildingLine`, `customElement` or `customElement/<type>`; any element if missing). Not the element itself, a ghost or a deleted element | — (given to the Lua scripts of the [custom elements](Core-Custom-Elements)) |
 
@@ -79,11 +82,17 @@ Values not set yet read as 0, false, an empty string or a zero vector. Default v
 }
 ```
 
+The element selected in the list is outlined in the city while the list is shown, if it has parametric objects (for example, the checkpoints of a race).
+
 | Field | Description |
 |---|---|
 | `maxElements` | Maximum number of elements; 0 or negative for no limit. |
+| `hint` | Optional string key of a text shown under the list, for example to say where the elements are created. |
+| `subPanel` | The panel shows a button (with the label of the parameter) that opens the list in a sub-panel, instead of the list itself (default `false`). The state is the same either way. |
+| `hideAddButton` | Remove the Add button of the list, for elements added some other way, such as a [property container command](Core-City-Properties#owned-elements-and-contextual-creation) (default `false`). |
 | `elementProperties` | Parameters of each element (any type, including nested arrays, custom city properties and object instances). |
 | `customCityPropertiesType` | Alternative to `elementProperties`: use the parameters of a custom city properties type. |
+| `propsTypes` | Alternative to `elementProperties`, in a props type: the elements are props of these [types](Core-Props-and-Objects#groups), each with the parameters of its own type. |
 | `elementLabel` | Name of the element parameter whose value is shown in the list (with `customCityPropertiesType`, the custom city properties type's `label` is used instead). Elements without a label are shown as "Element N". |
 | `drawLine` | Draws a line through the parametric objects of the elements, in order (for example the points of a path). By default it is a thin yellow line whose width grows with the camera distance. Clicking the line selects the element that owns the array. Its collider is on the layer of the objects, so the placers that skip the objects (their `placerLayerMask`) skip the line too. |
 | `lineSettings` | With `drawLine`, optional: how the line is drawn, see below. |
@@ -114,7 +123,7 @@ For example, the decals of the MM2 core tile the texture in squares as wide as t
 }
 ```
 
-The editor shows the list with Add, Edit, Delete, Clone, Move up and Move down buttons. Each element is edited in its own panel, with all its parameters stacked vertically (there is no `ui.json` for array elements). When an element has a single parameter of type `objectInstance` (for example a checkpoint), editing it selects the placed object directly.
+The editor shows the list with Add, Edit, Delete, Clone, Move up and Move down buttons. Each element is edited in its own panel, with all its parameters stacked vertically (there is no `ui.json` for array elements, but a `customCityPropertiesType` can have a [layout](Core-City-Properties#panel-layout)). When an element has a single parameter of type `objectInstance` (for example a checkpoint), editing it selects the placed object directly.
 
 #### `customCityProperties`
 
@@ -144,9 +153,29 @@ A button that opens a panel with the parameters of a custom city properties type
 | `label` | String key of the type's name, shown in the type dropdown. |
 | `menuWidth` | Width of the panel, in units of 160 pixels (1.5 is the usual width). |
 | `tabs` | One page per tab, with a button for each tab at the top of the panel (in two rows with four tabs or more). A tab `label` is a string key; an empty label is allowed for single-tab panels. |
-| `elements` | Fields of the tab, in order. `name` is a parameter full name, a built-in group, a `PRESET_<container>` element or a `convert:<converter>` button (converting the element with a converter of the core, see [Core Custom Elements](Core-Custom-Elements#converters)); `width` is in the same units as `menuWidth`. Elements are placed side by side and wrap to a new row when the sum of their widths exceeds `menuWidth`. |
+| `elements` | Fields of the tab, in order. `name` is a parameter full name, a built-in group, a `PRESET_<container>` element, a `convert:<converter>` button (converting the element with a converter of the core, see [Core Custom Elements](Core-Custom-Elements#converters)) or a `label:<string key>` text (see below); `width` is in the same units as `menuWidth`. Elements are placed side by side, starting from the right (the first element of a row is the rightmost), and wrap to a new row when the sum of their widths exceeds `menuWidth`. |
 
 Parameters that are not listed in any tab are still variables and still saved, but cannot be edited. `array` parameters always take a full row.
+
+### Labels
+
+A `label:<string key>` element shows a text, for example a title above fields side by side:
+
+```json
+{ "name": "label:TIME_OF_DAY", "width": 1.5 },
+{ "name": "timeOfDay_professional", "width": 0.75 },
+{ "name": "timeOfDay", "width": 0.75 }
+```
+
+`height` (optional, only for labels) is the height of its row, in units of 50 pixels (the height of a row of fields):
+
+| `height` | Use |
+|---|---|
+| 0.4 (default) | One line of text above a row of fields, right above their titles. |
+| 0.2 | One line of text above a row of buttons: the text stays one line tall and goes over the empty margin at the top of the buttons. |
+| More | Text on more lines. |
+
+Labels work in the `ui.json` of the elements and of the scripts and in the [layout](Core-City-Properties#panel-layout) of the custom city properties types, not in the `uiInfo` of props types and parametric objects.
 
 ### Built-in groups
 
@@ -166,7 +195,7 @@ Built-in groups insert the program's own controls (type and preset selectors, pl
 
 Spline-driven custom element types use `splineGroup` for curve mode, resolution and Hermite controls, and `pointsGroup` for road-style point placement. Custom element type `createMenu` settings choose direct Create entries or a localized group; see [Core Custom Elements](Core-Custom-Elements#spline-driven-elements).
 
-Props elements and parametric objects have no groups: their `uiInfo` is a flat list of elements (see [Core Props and Objects](Core-Props-and-Objects)).
+Props types and parametric objects have no groups: their `uiInfo` is a flat list of elements (see [Core Props and Objects](Core-Props-and-Objects)).
 
 ## Strings
 
