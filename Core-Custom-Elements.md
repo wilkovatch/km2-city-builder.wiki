@@ -6,7 +6,7 @@ The procedural elements (roads, intersections, terrain patches, building lines) 
 
 A type is one of five kinds, given by its settings: **control point-based** (a tree of control points, `controlPoints`), **mesh-based** (an editable mesh, `mesh`), **spline-based** (`spline`, see [Spline-driven elements](#spline-driven-elements)), **point-based** (a single point, `point`, see [Point elements](#point-elements)) and **mesh instance-based** (a single mesh placed with a transform, `meshInstance`, see [Mesh instance elements](#mesh-instance-elements)).
 
-A procedural element can be turned into custom elements by a **converter**: a Python script of the core that receives the element as it would be exported and returns the custom elements that replace it. The roads and intersections converted stay in the city as hidden **ghosts**, so that the elements connected to them keep their geometry.
+A procedural element can be turned into custom elements by a **converter**: a Python script of the core that receives the element as it would be exported and returns the custom elements that replace it. The roads and intersections converted stay in the city as hidden **ghosts**, so that the elements connected to them keep their geometry. Files that follow an element as it is edited (e.g. a model fitted to the roads it joins) are made by a [generator](Core-Generators) instead.
 
 ```
 <CoreName>/
@@ -129,7 +129,7 @@ The panel has these built-in groups, used by name in `ui.json`:
 
 While a container is edited (in the None click mode) a cyan handle at the center of its points and of the points of its contents (and theirs) moves them all together, with the gizmo or the transform panel, as a single undo step. The points shared with other elements move too (the other elements follow), the points on the anchors of roads and intersections stay there (but not the ones on the anchors of a ghost, e.g. the sides of a room converted from a road: they leave them and move; the anchors across the end of a road that isn't a ghost still count), the points on a line follow its ends, the points on a point follow it and the points on a vertical line keep following it (their height changes with the move). The scripting API does the same with `customElement.move`.
 
-`convert:<converter>` adds a button converting the element with a converter of the core (shown only if the converter accepts it). It can be used in the `ui.json` of any type, procedural or custom.
+`convert:<converter>` adds a button converting the element with a converter of the core (shown only if the converter accepts it). It can be used in the `ui.json` of any type, procedural or custom. `check:<check>` likewise adds the button of a [check](Core-Checks), which only reports problems.
 
 ## Scripts
 
@@ -144,6 +144,7 @@ The functions are called as the [script definitions](Core-Lua-Scripts), with `v`
 | `vertices`, `triangles`, `uvs` | The mesh: a list of `vec3`, a flat list of indices (from 0) of the vertices, three per triangle, and the editable texture coordinates (`vec2`). |
 | `parameters` | A detached snapshot of the element's parameter state, including strings, nested states and arrays, plus runtime `_GLOBAL_` injections. Useful for geometry based on names or other nonnumeric parameters. Changing this table does not change the city. Use `points` and the vector variables in `v` for geometry coordinates. |
 | `meshSizes` | The sizes (`vec3`) of the meshes chosen by the parameters of type `mesh`, by parameter name; missing when the parameter is empty or the mesh has no bounds. A mesh file that isn't there gives the size of the fallback model. |
+| `generated` | The values of the [generators](Core-Generators) of the core enabled for the element (e.g. the path of a model made for it), with `error` when one failed; empty until they have run. The element is rebuilt when they change. |
 | `references` | The custom elements referenced by the parameters, by parameter name: `typeName`, `name`, `points`, `vertices`, `triangles`. The element is rebuilt when their points move. |
 | `moved` | Constraints only: what moved since they last ran, `points` (a table with the structure of `controlPoints`, `true` for the points that moved) and `vertices` (`[index] = true`). |
 | `siblings` | Derived points only: the other custom elements converted from the same procedural element (the same `source`), in the order of their ids: `typeName`, `name`, `points`, `vertices`, `triangles`. |
@@ -183,7 +184,7 @@ end
 
 ### Derived points
 
-The `derivedPoints` function computes all the control points of an element from its siblings (e.g. a BAI road from the PSDL attributes of the road it was converted with), and returns `{points = <the whole structure of controlPoints>}` (the arrays can have a different number of elements, within their `min` and `max`, and the uniform ones the same number everywhere), or `nil` to leave the points as they are (e.g. no sibling to compute from). It runs:
+The `derivedPoints` function computes all the control points of an element from its siblings (e.g. a traffic path from the parts of the road it was converted with), and returns `{points = <the whole structure of controlPoints>}` (the arrays can have a different number of elements, within their `min` and `max`, and the uniform ones the same number everywhere), or `nil` to leave the points as they are (e.g. no sibling to compute from). It runs:
 
 - when the flag is turned on;
 - when a point of the element or of a sibling moves, or a sibling gets or loses points, after the constraints (which run again if the derived points changed);
@@ -237,6 +238,13 @@ Geometry uses the [road component format](Core-Roads), including local definitio
 | `segments`, `segmentsPer100m` | Initial smooth-curve resolution, fixed or per 100 m. Low-poly uses the control points directly. |
 | `hermiteTension`, `subdivideEqually` | Initial values for the Hermite curve, default `0.5` and `false`. |
 | `closed` | A loop (default `false`): the last control point connects back to the first. It needs at least three points (with fewer the spline stays an open line), and allows Hermite, low-poly and [custom curves](Core-Splines) (not Bézier). The built-in Hermite loop is a cardinal spline with the same tension, in equal spans per control (`subdivideEqually` does not apply); a custom curve receives `ctx.closed`. The displayed line and the derived sections end at the first point again, the last piece closes the loop, and the generated strip has no end caps. `line.trimStart`/`line.trimEnd` do not apply. Clicking the first point while adding points ends the placement. |
+| `closable` | Each element chooses whether it is a loop: an instance-specific `closed` value, the **Loop** checkbox of `splineGroup` (default `false`; not with `closed`, nor with the Bézier curve). Clicking the first point while adding points closes the loop too. |
+| `acceptTarget` | Optional `<module>.<function>` deciding where the control points can go (see [Accepted targets](#accepted-targets)). |
+| `intersectionTargets` | Default `false`. The control points can also go on the centers of the intersections, which they then follow (moved with the intersection; left free where they are if it is deleted). The click modes show the intersections and the API takes `{"intersection": <ref>}` as a target. A point on a center is drawn a little larger than the handle of its intersection, so the handle doesn't hide it; clicking it is the same as clicking the intersection: while points are added, a click on a point of the element itself on a center adds another point on that intersection (e.g. a route passing there again, or closing a loop) instead of selecting it. A new point on the same center as the point next to it (a span of length zero, e.g. a double click) is refused. The other types never go on them. |
+| `targetsHint` | Optional string key: where the control points go, in words (e.g. the rule of `acceptTarget`). The click modes and the panel show it instead of their generic errors when a click or a change is refused, and so does the API in its error message. To show it in the panel too, add a `label:` element with the same key to the layout. |
+| `pointsList` | Optional: a list of the control points in the `pointsGroup` of the panel, each with what it is on (the name of its intersection or of the element of its anchor, `free`, ...). A click on a point of the list selects it, and the point selected in the city is highlighted in the list. `label` is the string key of its title (`Points` without it); `firstItemLabel` and `lastItemLabel` are string keys added to the first and last point (e.g. the finish of a route). |
+| `ownerReference` | Optional name of a `reference` parameter of the type: the control points go only on the points and anchors of one element, their owner, kept in that parameter (see [The owner of the points](#the-owner-of-the-points)). |
+| `followConnections` | `"place"` or `"dynamic"`: the spline follows the anchor chains and perimeters between its points (see [Following the connections](#following-the-connections)). Only with `curveTypes: [2]`. |
 | `line`, `controlLine` | Optional line styles with `color` (default `"yellow"`) and `always` (default `false`, shown only while editing). `line` styles the evaluated spline; omitting it keeps the default editing line. `controlLine` adds a straight control polygon only when configured. |
 | `line.heightOffset`, `controlLine.heightOffset` | Vertical offset in world units along +Y, default `0`, applied to the displayed line and its picking collider. Use a small positive value to lift the line above uneven ground. Control points, derived sections, meshes and export data keep their original heights. |
 | `line.arrowDirection`, `controlLine.arrowDirection` | Optional float expression over the element's variables: positive draws repeated arrows in spline/control-point order, negative reverses them, zero or omitted draws none. Works even without mesh components. The arrows follow line visibility, color, height offset and width; they do not change picking or export geometry. |
@@ -248,10 +256,51 @@ Geometry uses the [road component format](Core-Roads), including local definitio
 | `maxSectionLength` | Split evaluated spans longer than this distance; `0` disables the limit. |
 | `independentSegments` | Evaluate components separately for each span. `z` starts at zero and `totalLength` is that span's length; caps remain at the whole spline's ends. Default `false`: continuous component geometry. |
 | `splitCondition`, `maxSplits` | Optional boolean expression evaluated on each span with its `totalLength` and endpoint vertices (`v<n>_0`, `v<n>_1`). True halves the span, up to `maxSplits` (default `3`, at most `8`). Useful for quantized texture mapping. |
+| `postProcess` | Optional `<module>.<function>`: edits the derived sections before the pieces and the meshes are made from them, as the [post-processing of the roads](Core-Roads#post-processing). Here `ctx` has `sections`, `controls.points` (the points the spline goes through, with those of the connections it follows), `closed` and `state` (the element's state); `v` has the parameters and the built-in variables of the spline. The changes are in the exported `spline.sections` and `spline.pieces` too. |
 
 Control points use the existing point tree as `points.spline`; curve parameters (`curveType`, `segments`, `segmentsPer100m`, `hermiteTension`, `subdivideEqually`) use element state and are instance-specific, so presets don't store or change them (a `defaultPreset` can't set them either: use the settings above). The API kind remains `customElement`, so existing creation, point-editing, attachment, import and history commands apply. Empty, one-point and coincident-point splines are editable and produce no invalid mesh.
 
 Exported spline elements additionally have `spline.sections` and `spline.pieces` (and `spline.closed`, when the spline is a loop: the last section is at the position of the first one). Sections contain `center`, `right`, `up`, `vertices` (all in builder coordinates) and cumulative `distance`. Pieces are pairs of evaluated sections, including subdivision, so exporters can use the same edges as the editor. This derived geometry is rebuilt on load rather than saved in the city. Projected splines rebuild after generated surfaces; API replies and export snapshots wait for the physics synchronization needed by newly replaced colliders.
+
+`splineGroup` also has **Reverse** (`customElement.reverse` in the API): the points in the opposite order, so that the spline goes the other way. The side of the strip of the components (`localRight`) changes with it.
+
+### Accepted targets
+
+With `acceptTarget`, a Lua function of the core decides where the control points can go. It is called as `function(v, ctx)` (`v`: the parameters of the element, nil while it is created) with `ctx.target`, what was clicked or given to the API:
+
+| Field | Content |
+|---|---|
+| `kind` | `"point"` (an existing terrain point), `"anchor"` (of a road or intersection), `"segment"` (between two points or anchors, a new point on it), `"intersection"` (its center, only with `intersectionTargets`) or `"ground"` (a free point). |
+| `owners` | The elements using the point or anchor: `{kind, id, type, role}`, the role being `"perimeter"` or `"internal"` (terrain patches), `"control"` (building lines and custom elements), `"edge"` (the anchors along roads and intersections), `"end"` (the anchors across the road ends, only for the custom elements) or `"roadEnd"` (the free ends of the roads). |
+| `anchor` | For a point on an anchor of a road or intersection: the owner of the anchor, as in `owners`. |
+| `intersection` | For an intersection, or a point on its center: the intersection, as in `owners` (role `"center"`), with `roads` (how many) and `seamless` (two roads joined without a surface between them). |
+| `ends` | For a segment: the descriptions of its two ends. |
+
+For a control point in an array of points (e.g. the points of a spline), `ctx.index` (from 1) and `ctx.count` are its place in the array and the number of points: as they are, or as they will be for a point being added. They are nil when the type is asked in general. So a rule can depend on the place of the point, e.g. a last point that can go anywhere. A change moving the other points (adding a point, **Reverse**) is refused when a point accepted where it is wouldn't be at its new place: e.g. a point can't be added after a free last point that only the last point can be. The click modes then show an error, and the API fails with `invalid_operation`.
+
+A target refused is ignored by the click modes, which also show no handle under the mouse on it (e.g. on a segment between two points) and hide the anchors, points and intersections the function refuses for the next point. They are shown as for a point followed by another one, so the targets only a last point can have (e.g. a finish that can go anywhere) aren't offered as targets: such a point goes on the ground. The first click of a type with a `placementObject` places the object and shows no targets. The attach tools (M) and the API refuse it as well (`invalid_operation`; `customElement.insert` needs its `to` target). If the function refuses `"ground"` for a point (at its place), the point can't be detached or moved off its target with the gizmo.
+
+### The owner of the points
+
+With `ownerReference`, all the control points of an element go on the targets of one element, their owner (e.g. along the perimeter of a single terrain patch or road), kept in the reference parameter it names (its `referenceTypes` limit the kinds of owners). The function of `acceptTarget` is then called for an owner: `ctx.owner` is that element, as in `owners`, with the role the target has in it.
+
+- The first point sets the owner: the element of the target the reference and the function accept. When the target has several (e.g. a point of a terrain patch on an anchor of a road, on the perimeter of both), the click opens a menu to choose it, and the API needs the reference in the `state` of `customElement.create` (`invalid_param` otherwise).
+- The next points go only on the targets of the owner: the click modes show only those, and the API refuses the others.
+- `followConnections` follows only the edges of the owner (its anchor chains, or its perimeter).
+- The reference field can be changed only to an element all the points are on.
+
+The points never go on the ground with an owner.
+
+### Following the connections
+
+The anchors of the roads and intersections are chained along their edges (the chains that close around the blocks), and the points of the terrain patches along their perimeters. With `followConnections`, the spline follows these connections between its points, on the shortest way (by length):
+
+- `"place"`: a click fills in the points connected between the last point and the clicked one, as Ctrl+click does for the [prop placers](Core-Prop-Placers): they become control points.
+- `"dynamic"`: only the clicked points are kept. Each span between two consecutive points goes through the connected anchors and points at every update, so the spline follows a perimeter point added, moved or removed between them. A span goes around the other way if a third point is put on that side. The spans don't go through the other points of the spline, so a closed spline of two points goes back the other way around. A span with no connection is straight. The sections (and the export) have a point for each anchor or point followed.
+
+The controls of a `"dynamic"` spline are not connections for the others (they are far apart). With `followConnections`, the curve type must be the low-poly one only.
+
+For example, the Midtown Madness 2 core makes its rails (the railings and walls along the perimeters of the rooms) a `"dynamic"`, `closable` spline type whose owner is its room (`ownerReference`), and whose `acceptTarget` takes only the perimeter points of the terrain patches and the edge anchors of the roads and intersections. Its opponents (`intersectionTargets`) take only the centers of the intersections for their waypoints, except the last one (the finish, `ctx.index == ctx.count`), which can go anywhere.
 
 ## Point elements
 

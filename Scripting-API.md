@@ -36,16 +36,12 @@ AI agents use the API through the [MCP Server](MCP-Server) (`Scripts/Mcp`), over
 ### Self-test
 
 ```
-Godot_v4.7.1-stable_mono_win64_console.exe --path . [--headless] -- selftest api <new folder>
+<godot console executable> --path . [--headless] -- selftest api <new folder> [--core <core>] [--focus <focus>]
 ```
 
-Creates a city in the folder (from the SF template of the Midtown Madness 2 core) and drives it only with JSON commands: every kind of element, anchors, terrain points and heights, parameters, arrays, presets, props, undo and redo of each change, batches, transactions, errors, a script changing an element open in the editor, parity with the elements made with the editor tools, whole city generation, save and load, export JSON, geometry, the core exporter, the validation, the renders (with a window; headless, only the `no_renderer` error), the MCP server (its messages, and over HTTP on a test port) and the custom elements (control points, constraints, containers, the conversions of the core, ghosts, save and load, their editor). It also contains the whole city terrain and building generation written with the commands only (`ScriptTerrain`, `ScriptBuildings`), checked against `city.generateTerrain` and `city.generateBuildings`: they are the reference for scripts generating cities. The same generators written in Python (the `cityTerrain` and `cityBuildings` examples of `wiki/examples/scripts`, see [Python Scripts](Python-Scripts#examples)) are run through `ScriptRunner` and checked in the same way, along with the runner itself (inputs, selection, single undo step, failures, cancelling, settings restored) and the input panel of the scripts. It writes `api_selftest.log` next to the folder and exits with code 1 if anything failed.
+The selected core owns its scenarios and fixtures. The command compiles that core's developer test project and runs it in Godot, using the same JSON dispatcher as scripts. It requires the builder sources and the .NET SDK; normal builds and startup do not compile tests. With several installed cores, pass `--core`; an existing city selects its saved core.
 
-The suite also checks mesh-instance selection with generated fixtures: clicks through gaps, double-sided triangles, multiple surfaces, nested LODs, placement offsets, transformed instances, shared shapes, replacement, undo/redo, fallbacks and save/reload. Set the environment variable `KM2_SELFTEST_MESH_SELECTION=test` to run just these checks in a new test city. Unset it to run the full suite.
-
-Set `KM2_SELFTEST_FOCUS=arrows` for the short direction-arrow checks: lane and spline geometry, typed city-property injection, traffic-side changes, undo/redo, reload, opponent paths, visibility, picking and unchanged export data. Run windowed to also check the rendered arrow surfaces and save `direction_arrows.png` next to the test city.
-
-`KM2_SELFTEST_MESH_SELECTION=benchmark` runs a separate bounded comparison instead: ten available local mesh assets chosen with seed 42, 100 copies each, comparing the old boxes against shared triangle shapes. Mesh loading is warmed before timing. The log reports cold shape construction, warm instance creation, median/p95 ray query times and Godot's static allocator memory delta (not total process memory). Both cases use identical rays across overlapping objects and empty space; lower triangle hit counts can be expected where rays pass through geometric gaps. Camera LOD changes and copies must retain the cached shapes. Back up the program's `settings.json` before either test mode and restore it afterward, as for the full suite.
+The runner writes `api_selftest.log` next to the scratch folder, restores program settings and exits with code 1 on test or build failures (2 for invalid selectors). A window is required for rendered and input checks. See [Core Testing](Core-Testing) for the provider contract and [the MM2 test documentation](https://github.com/wilkovatch/km2cb-mm2-core/blob/main/tests/README.md) for its groups, fixtures and benchmarks.
 
 ## Protocol
 
@@ -70,8 +66,8 @@ The parameters are matched by name (see the method reference below); missing opt
 
 ```json
 {"id": 2, "method": "batch", "params": {"commands": [
-    {"method": "state.setBuiltin", "params": {"ref": 12, "name": "segments", "value": 8}},
-    {"method": "roads.extend", "params": {"road": 12, "point": {"position": [150, 0, 30], "onGround": true}}}
+	{"method": "state.setBuiltin", "params": {"ref": 12, "name": "segments", "value": 8}},
+	{"method": "roads.extend", "params": {"road": 12, "point": {"position": [150, 0, 30], "onGround": true}}}
 ], "atomic": true}}
 ```
 
@@ -92,13 +88,12 @@ A reference (`ref` in the method reference) is one of:
 | `{"line": <ref>, "building": 0}` | a building of a building line |
 | `{"line": <ref>, "building": 0, "side": "front"}` | a side of a building (`front`, `left`, `right`, `back`) |
 | `{"line": <ref>, "building": 0, "side": "front", "block": 1}` | a block of the block dictionary of a side |
-| `{"patch": <ref>, "borderMesh": 0}` | a border mesh of a terrain patch |
 | `{"road": <ref>, "container": "right"}` | a props container of the prop rule of a road |
 | `{"road": <ref>, "container": "right", "list": "elements", "index": 0}` | a props element of a list of the container |
 | `{"parent": <ref>, "param": "trafficCars", "index": 0}` | an element of an array parameter (no `index`: a custom city properties parameter) |
 | `{"owner": <ref>, "object": "trafficLight", "path": ["races.0"]}` | a parametric object (an `objectInstance` parameter) of a road or of the city properties; `path` lists the array elements leading to it, from the owner |
 
-The kinds are `road`, `intersection`, `terrainPatch`, `buildingLine`, `meshInstance`, `terrainPoint`, `cityProperties`, `customElement`, and for the parts of elements `building`, `buildingSide`, `buildingBlock`, `borderMesh`, `props`, `arrayElement`, `customCityProperties`, `parametricObject`.
+The kinds are `road`, `intersection`, `terrainPatch`, `buildingLine`, `meshInstance`, `terrainPoint`, `cityProperties`, `customElement`, and for the parts of elements `building`, `buildingSide`, `buildingBlock`, `props`, `arrayElement`, `customCityProperties`, `parametricObject`.
 
 ### Points
 
@@ -112,14 +107,14 @@ The points of roads, terrain patches and building lines are given as what the cl
 | `{"link": [34, 35], "position": [x, y, z]}` | a point on the segment between two terrain points (it stays on it) | terrain patches, building lines |
 | `{"anchorLink": {"of": <road or intersection>, "index": 3}, "position": [x, y, z]}` | a point on the segment from an anchor to the next one along the same edge (it stays on it); without `position`, its middle. The automatic closing of a building line starts from such a point | terrain patches, building lines |
 | `{"roadEnd": {"road": <ref>, "end": "start"}}` | the free end of another road: the roads are connected by an intersection | roads |
-| `{"intersection": <ref>}` | an intersection: the road is connected to it | roads |
+| `{"intersection": <ref>}` | an intersection: the road is connected to it; a point of a custom element goes on its center and follows it | roads, custom elements whose type has `intersectionTargets` |
 | `{"roadMiddle": {"road": <ref>, "near": [x, y, z]}}` | the middle of another road, at the point closest to `near`: the road is split there and connected to the new intersection | roads |
 
 With `followAnchors`, a point on an anchor adds the anchors between it and the previous anchor too (like the modifier key in the editor).
 
 `patches.create` and `lines.create` return the id of the element; with `details` they return `{id, points, anchors}`: the id of the terrain point each target gave (the last one when a target gave several, `null` when it gave none, e.g. a point already in it) and, with `autoClose`, the anchors of the loop it was closed with.
 
-The points of terrain patches and building lines (in `elements.get` with `derived`) tell what they are attached to: `anchor` (the generated anchor they are on), `pointAnchor` (the terrain point they follow), or `segment` (`{anchor, percent}` or `{points, percent}`). `terrainPoints.move` moves them as the gizmo does: a point on a segment slides along it, a point on a fixed anchor can't be moved. `terrainPoints.attach` attaches an existing point to a road or intersection anchor (`to: {anchor}`) or to a segment between their anchors (`to: {anchorLink}`, with an optional `position`, otherwise its middle). Building-line points can also follow a terrain-patch point (`to: {terrainPoint: id}`), including one already on an anchor or segment, or a patch edge (`to: {link: [pointId, pointId], position: [x, y, z]}`: the existing link between two patch points). It snaps to the anchor or the closest position on the segment, and rejects circular attachments. `terrainPoints.detach` clears the attachment at the current position; the normal ground projection of its elements resumes. Both keep the same point, so all the elements sharing it (including border meshes) follow. Following a patch point keeps the building point separate from its source; detaching leaves the source unchanged. These commands don't split shared points or accept the anchors reserved for custom elements.
+The points of terrain patches and building lines (in `elements.get` with `derived`) tell what they are attached to: `anchor` (the generated anchor they are on), `pointAnchor` (the terrain point they follow), or `segment` (`{anchor, percent}` or `{points, percent}`). `terrainPoints.move` moves them as the gizmo does: a point on a segment slides along it, a point on a fixed anchor can't be moved. `terrainPoints.attach` attaches an existing point to a road or intersection anchor (`to: {anchor}`) or to a segment between their anchors (`to: {anchorLink}`, with an optional `position`, otherwise its middle). Building-line points can also follow a terrain-patch point (`to: {terrainPoint: id}`), including one already on an anchor or segment, or a patch edge (`to: {link: [pointId, pointId], position: [x, y, z]}`: the existing link between two patch points). It snaps to the anchor or the closest position on the segment, and rejects circular attachments. `terrainPoints.detach` clears the attachment at the current position; the normal ground projection of its elements resumes. Both keep the same point, so all the elements sharing it follow. Following a patch point keeps the building point separate from its source; detaching leaves the source unchanged. These commands don't split shared points or accept the anchors reserved for custom elements.
 
 ### Anchors
 
@@ -184,11 +179,11 @@ A script making thousands of changes (e.g. generating a whole city) runs faster 
 ```python
 api.api.configure(autoFlush=False)
 try:
-    for points in road_paths:
-        api.roads.create(points=points)
+	for points in road_paths:
+		api.roads.create(points=points)
 finally:
-    api.city.flush()
-    api.api.configure(autoFlush=True)
+	api.city.flush()
+	api.api.configure(autoFlush=True)
 ```
 
 An element left with less points than it needs (a road with one point, a terrain patch with two perimeter points, a building line with one point) is deleted, as when its editor is closed: the commands removing points return `{"id", "deleted"}`.
@@ -212,7 +207,7 @@ An element left with less points than it needs (a road with one point, a terrain
 | `not_found` | the element, part, parameter, preset, template, exporter... does not exist |
 | `wrong_kind` | the reference is to an element of another kind |
 | `invalid_operation` | the change is not possible (e.g. adding a point after the end intersection of a road, deleting a parametric object generated by its element) |
-| `limit_reached` | an array, border mesh list or props list is full |
+| `limit_reached` | an array or props list is full |
 | `autoclose_failed`, `no_loop_found` | the automatic closing of a terrain patch or building line failed |
 | `already_exists` | `city.new` on a folder with a city |
 | `core_not_found`, `city_for_newer_core`, `migration_required`, `migration_failed` | the city can't be loaded with the installed cores |
@@ -302,7 +297,7 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 |---|---|---|---|
 | `presets.delete` | `category: string`<br>`name: string` | - | Deletes a preset (not the default one); linked elements, including enabled custom element types, are unlinked from it |
 | `presets.get` | `category: string`<br>`name: string` | state | The values of a preset |
-| `presets.list` | `category: string` | string[] | The names of the presets of a category (road, intersection, buildingLine, building, buildingSide, buildingBlock, terrainPatchBorderMesh, props/<type> for the props types, roadPropRule, or a container such as rail); the first one is the default |
+| `presets.list` | `category: string` | string[] | The names of the presets of a category (road, intersection, buildingLine, building, buildingSide, buildingBlock, props/<type> for the props types, roadPropRule, or a container such as rail); the first one is the default |
 | `presets.save` | `category: string`<br>`name: string`<br>`values: state` | - | Saves a preset with the given values (overwriting the one with the same name) |
 | `presets.sync` | `category: string`<br>`name: string` | - | Gives the current values of a preset to linked roads, intersections, building parts or enabled custom element types |
 
@@ -322,9 +317,10 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 
 | Method | Parameters | Result | Description |
 |---|---|---|---|
+| `elements.check` | `check: string`<br>`elements: ref[] = null`<br>`containers: string[] = null` | object | Checks elements and property containers (their identities, e.g. races) with a check of the core (checks.list), without changing anything: the warnings, errors and infos it reported (level, message, element {name, kind}, code, position, overlay); ok: no errors. See [Core Checks](Core-Checks) |
 | `elements.convert` | `elements: ref[]`<br>`converter: string` | object | Converts elements to custom elements with a converter of the core (converters.list): the converter replaces them (roads and intersections become ghosts: hidden, not exported, kept for the elements connected to them; the other elements are deleted; some converters change existing elements instead). Returns the ids of the custom elements created, then of the elements changed |
 | `elements.geometry` | `ref: ref` | object | The generated geometry of a road, intersection, terrain patch, building line (with its buildings), mesh instance or parametric object, as in the export JSON (base64 arrays), with the materials and meshes it references |
-| `elements.get` | `ref: ref`<br>`derived: bool = false` | object | An element as stored in the saved city (ids as references); derived: also the data computed from it (curve, anchors, buildings...) |
+| `elements.get` | `ref: ref`<br>`derived: bool = false` | object | An element as stored in the saved city (ids as references); derived: also the data computed from it (curve, anchors, buildings..., and the values of the generators of the core with whether new ones are pending) |
 | `elements.list` | `kind: string = null`<br>`name: string = null`<br>`type: string = null` | list | The elements of the city (optionally of a kind, with a name or of a type): id, kind, name, type |
 | `elements.rename` | `ref: ref`<br>`name: string` | object | Renames an element |
 | `elements.runtimeValue` | `ref: ref`<br>`variable: string`<br>`valueType: string = 'float'` | object | The value of a definition of the type of a road (as computed for its last update) |
@@ -389,9 +385,6 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 | `patches.addInternalPoint` | `patch: ref`<br>`point: point` | - | Adds an internal point to a terrain patch (to add vertices inside it) |
 | `patches.addPerimeterPoint` | `patch: ref`<br>`point: point`<br>`followAnchors: bool = false` | int or null | Adds a point at the end of the perimeter of a terrain patch, returns the terrain point id (null if not added, e.g. already in it) |
 | `patches.autoClose` | `patch: ref` | object | Closes the perimeter following the anchors from its single point (on an anchor), returns the anchors of the loop |
-| `patches.borderMesh.add` | `patch: ref` | int | Adds a border mesh (with the default preset) to a terrain patch, returns its index |
-| `patches.borderMesh.addPoint` | `patch: ref`<br>`borderMesh: int`<br>`point: int` | - | Adds a perimeter point to a border mesh (with the perimeter points between it and the segment of the border mesh) |
-| `patches.borderMesh.remove` | `patch: ref`<br>`borderMesh: int` | - | Removes a border mesh from a terrain patch |
 | `patches.create` | `perimeter: point[]`<br>`internalPoints: point[] = null`<br>`type: string = null`<br>`followAnchors: bool = false`<br>`autoClose: bool = false`<br>`details: bool = false` | object | Creates a terrain patch with the perimeter points (as clicked, followAnchors: follow the anchors between two anchors, like with the modifier key) and the internal points; autoClose: close the perimeter from its single anchor point. Returns the id, or with details {id, points: the point id given by each perimeter target, anchors: the anchors of the loop} |
 | `patches.delete` | `patch: ref` | - | Deletes a terrain patch |
 | `patches.generateInternalPoints` | `patch: ref`<br>`distance: number` | int[] | Fills a terrain patch without internal points with internal points at the distance from each other and from the perimeter, returns their ids |
@@ -439,20 +432,21 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 
 ### `customElement.*`
 
-Spline-driven custom elements keep kind `customElement`. Their point array is `spline`: for example `customElement.create(type="decal", points={"spline":[{"position":[0,0,0]},{"position":[0,0,10]}]})` in a core defining that type. Set curve parameters through `state.setParam`; allowed curve modes come from the core. Single point types (`point` in their settings) have one point, `center`: `customElement.create(type="decalSingle", points={"center":{"position":[0,0,0],"rotation":[0,45,0],"scale":[2,1,10]}})` (`rotation` and `scale` are only valid for points the type lets be rotated or scaled; a new scalable point gets the default scale of the type). Derived element data and export JSON include evaluated `spline.sections` and `spline.pieces`.
+Spline-driven custom elements keep kind `customElement`. Their point array is `spline`: for example `customElement.create(type="decal", points={"spline":[{"position":[0,0,0]},{"position":[0,0,10]}]})` in a core defining that type. Set curve parameters through `state.setParam`; allowed curve modes come from the core. Single point types (`point` in their settings) have one point, `center`: `customElement.create(type="decalSingle", points={"center":{"position":[0,0,0],"rotation":[0,45,0],"scale":[2,1,10]}})` (`rotation` and `scale` are only valid for points the type lets be rotated or scaled; a new scalable point gets the default scale of the type). Derived element data and export JSON include evaluated `spline.sections` and `spline.pieces`. For a type with an `ownerReference` (see [Custom elements](Core-Custom-Elements#the-owner-of-the-points)), the first point sets the owner; when it is on several possible owners, give the reference in `state` (`invalid_param` otherwise).
 
 | Method | Parameters | Result | Description |
 |---|---|---|---|
-| `customElement.attachPoint` | `element: ref`<br>`to: point = null`<br>`path: string = null`<br>`vertex: int = null`<br>`line: int[] = null`<br>`column: int = null` | int | Replaces a control point (path) or a vertex (vertex) of a custom element with an existing terrain point (to: {terrainPoint}, shared from now on), or attaches it to an anchor or segment (to: {anchor} or {anchorLink}), to the line between two terrain points (line: [id, id], it stays where it is closest to it) or to the vertical line of a terrain point (column: id, it keeps its height and follows the x and z of that point; moved horizontally, that point follows) |
-| `customElement.create` | `type: string`<br>`position: vec3 = null`<br>`points: any = null`<br>`mesh: object = null`<br>`state: object = null`<br>`container: ref = null`<br>`name: string = null` | int | Creates a custom element of a type of the core: its control points with the default layout around position, or as given in points (the structure of the control points of the type, each point a point target: position, terrainPoint to share an existing point, anchor, anchorLink...), its mesh (vertices: point targets, triangles: indices, uvs: [u, v] per vertex), its parameters (state, with propRule for the types with props containers, see customElement.setPropRule) and its container. Returns its id |
+| `customElement.attachPoint` | `element: ref`<br>`to: point = null`<br>`path: string = null`<br>`vertex: int = null`<br>`line: int[] = null`<br>`column: int = null` | int | Replaces a control point (path) or a vertex (vertex) of a custom element with an existing terrain point (to: {terrainPoint}, shared from now on), or attaches it to an anchor or segment (to: {anchor} or {anchorLink}), to the line between two terrain points (line: [id, id], it stays where it is closest to it), to the vertical line of a terrain point (column: id, it keeps its height and follows the x and z of that point; moved horizontally, that point follows), or to the center of an intersection (to: {intersection}, only for the types with intersectionTargets: it follows the intersection) |
+| `customElement.create` | `type: string`<br>`position: vec3 = null`<br>`points: any = null`<br>`mesh: object = null`<br>`state: object = null`<br>`container: ref = null`<br>`name: string = null`<br>`propertyContainer: string = null` | int | Creates a custom element of a type of the core: its control points with the default layout around position, or as given in points (the structure of the control points of the type, each point a point target: position, terrainPoint to share an existing point, anchor, anchorLink...), its mesh (vertices: point targets, triangles: indices, uvs: [u, v] per vertex), its parameters (state, with propRule for the types with props containers, see customElement.setPropRule), its container and the property container owning it (propertyContainer: its identity, e.g. the difficulty of a race for an opponent). Returns its id |
 | `customElement.delete` | `element: ref` | - | Deletes a custom element (the elements it contains are left without a container); the ghost it replaces is deleted with the last element replacing it |
 | `customElement.detachPoint` | `element: ref`<br>`path: string = null`<br>`vertex: int = null` | int | A control point (path) or vertex (vertex) of a custom element stops being shared with the other elements (it gets a copy of the point), or, if only the element uses it, stops following its anchor. Returns the id of the point |
-| `customElement.insert` | `element: ref`<br>`array: string`<br>`index: int = null`<br>`position: vec3 = null` | object | Adds an element to an array of the control points (path: e.g. "sections" or "sections.2.lanes") at the index (the end by default), as with the Insert buttons: its points between the ones around it (or continuing the array); in a uniform array, every instance gets one. With position (only at the start or end of the array), the element is centered there and turned as the direction of the array changes, as with the Add at the start/end click modes. Returns the paths of the new points |
+| `customElement.insert` | `element: ref`<br>`array: string`<br>`index: int = null`<br>`position: vec3 = null`<br>`to: point = null` | object | Adds an element to an array of the control points (path: e.g. "sections" or "sections.2.lanes") at the index (the end by default), as with the Insert buttons: its points between the ones around it (or continuing the array); in a uniform array, every instance gets one. With position (only at the start or end of the array), the element is centered there and turned as the direction of the array changes, as with the Add at the start/end click modes. With to (a point target, in an array of points), the new point goes on it as with the click modes; the types accepting only some targets (acceptTarget) need it. Returns the paths of the new points |
 | `customElement.merge` | `from: ref`<br>`into: ref` | - | Moves the contents of a container into another one (of a type that can contain them all) and deletes it |
 | `customElement.move` | `element: ref`<br>`offset: vec3 = null`<br>`position: vec3 = null` | int | Moves a custom element with its contents (and theirs) by an offset, or by the offset from the center of their points to a position, as with the move handle of a container: the points shared with other elements move too, the points on the anchors of roads and intersections stay there (the ones on the anchors of a ghost leave them and move), the points on a line follow its ends. Returns the number of points moved |
 | `customElement.movePoint` | `element: ref`<br>`position: vec3`<br>`path: string = null`<br>`vertex: int = null`<br>`rotation: vec3 = null`<br>`scale: vec3 = null` | - | Moves a control point (path) or a vertex of the mesh (vertex) of a custom element, as with the gizmo (the constraints of the type run at the next update; a point on an anchor leaves it); rotation: the euler angles of a rotatable point; scale: the scale of a scalable point |
 | `customElement.remove` | `element: ref`<br>`array: string`<br>`index: int` | - | Removes the element of an array of the control points at the index (in every instance of a uniform array) |
 | `customElement.removePoint` | `element: ref`<br>`path: string = null`<br>`vertex: int = null` | - | Removes a control point (path) or a vertex of the mesh (vertex, with its triangles) of a custom element, as with the Delete key: a control point takes with it the element of the outermost editable array containing it (e.g. the section of a lane point; customElement.remove removes from a given array). The point is deleted if no other element uses it |
+| `customElement.reverse` | `element: ref` | - | Puts the points of a spline custom element in the opposite order: the spline goes the other way (e.g. its strip is on the other side), as the Reverse button |
 | `customElement.setContainer` | `element: ref`<br>`container: ref = null` | - | Puts a custom element in a container (another custom element whose type can contain it), or out of any container (container: null) |
 | `customElement.setMesh` | `element: ref`<br>`mesh: object` | - | Replaces the mesh of a custom element: vertices (point targets), triangles (indices), uvs ([u, v] per vertex) |
 | `customElement.setPropRule` | `element: ref`<br>`rule: object = null` | - | Sets the prop rule of a custom element of a type with props containers (rule: {container: props container state, as in the prop rules of the roads}, null to remove it); the props are placed along the prop lines of its geometry |
@@ -465,6 +459,12 @@ Spline-driven custom elements keep kind `customElement`. Their point array is `s
 `customElement.import(data)` applies the `points`/`elements` payload described in [Core Custom Elements](Core-Custom-Elements#converters), returning `{points: {localId: apiId}, elements: {localId: apiId}}`. It checks local IDs, references, meshes and cyclic attachments before applying. `updates`, `replace` and procedural `source` are forbidden. The normal 1 cm welding/anchor behavior applies; `weld: false` preserves a distinct new point. One local ID used repeatedly always shares that point.
 
 `state.import(ref, values, append: string[] = null)` imports core parameter state, including nested arrays/custom city properties and object transforms. It normalizes numeric values against the core schema; `append` names arrays whose existing contents are retained. Other supplied parameters replace their current values. This is an undoable API for importer scripts; use `state.setParam` for ordinary scalar edits.
+
+### `checks.*`
+
+| Method | Parameters | Result | Description |
+|---|---|---|---|
+| `checks.list` | - | object | The checks of the core: name, label, the kinds they check (customElement/<type>, propertyContainer/<type>, ...) |
 
 ### `converters.*`
 

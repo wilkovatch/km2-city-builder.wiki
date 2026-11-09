@@ -2,7 +2,7 @@
 
 km2 City Builder is a tool to create custom cities for videogames. It is an editor, not a game: roads, intersections, terrain, buildings and props are placed and edited interactively, and the result is exported in the format of the target game. No traffic or pedestrians are simulated.
 
-The editor knows nothing about any game by itself. Everything game specific (which elements exist, what parameters they have, how their geometry is generated, which file formats can be read and how the city is exported) is provided by a **core**: a folder of JSON files and Python scripts. The only official core at the moment is the [Midtown Madness 2 core](https://github.com/wilkovatch/km2cb-mm2-core), which is also the reference used throughout this wiki.
+The editor knows nothing about any game by itself. Everything game specific (which elements exist, what parameters they have, how their geometry is generated, which file formats can be read and how the city is exported) is provided by a **core**: a folder of JSON files and Python scripts. The only official core at the moment is the [Midtown Madness 2 core](https://github.com/wilkovatch/km2cb-mm2-core), which is also the reference used throughout this wiki; a Midtown Madness 1 core is in development.
 
 This version of the program is written in C# on Godot 4.7 (.NET). Engine specific calls go through a single abstraction layer (see [Engine Abstraction](Engine-Abstraction)).
 
@@ -41,13 +41,16 @@ This version of the program is written in C# on Godot 4.7 (.NET). Engine specifi
 5. [Core Roads](Core-Roads): road types, components, mesh description, lanes, props lines.
    - [Core Spline Types](Core-Splines): shared built-in and core-defined curves, element allowlists, Lua evaluation and road split/merge callbacks.
 6. [Core Intersections](Core-Intersections): intersection types, junctions, extra terrain pieces.
-7. [Core Terrain Patches](Core-Terrain-Patches): terrain patch types and border meshes.
+7. [Core Terrain Patches](Core-Terrain-Patches): terrain patch types.
 8. [Core Buildings](Core-Buildings): building types and building blocks.
 9. [Core Props and Objects](Core-Props-and-Objects): props types and their placement callbacks, mesh instances, parametric objects.
    - [Core Prop Placers](Core-Prop-Placers): spline strips and seeded polygon distributions, projection, props in the panel of the element and custom placement callbacks.
 10. [Core City Properties](Core-City-Properties): city-wide parameters and custom city properties types.
-11. [Core Custom Elements](Core-Custom-Elements): elements mapping to the primitives of the game (the PSDL attributes for MM2), their Lua geometry and constraints, the converters from the procedural elements, ghosts.
+11. [Core Custom Elements](Core-Custom-Elements): element types of the core (e.g. the decals, trains and bridges of MM2), their Lua geometry and constraints, the converters from the procedural elements, ghosts.
+   - [Core Generators](Core-Generators): Python scripts making the files of an element (e.g. a model fitted to its roads) in the background, shown in the editor and made again by the exporter.
+   - [Core Checks](Core-Checks): Python scripts finding, on request, the problems the game would have with some elements (e.g. opponents getting stuck), listed like a validation with lines drawn over the city.
 12. [Core Lua Scripts](Core-Lua-Scripts): definitions computed by Lua functions (variables, context, vectors, sandbox).
 13. [Core Python Integration](Core-Python-Integration): custom mesh/texture formats, exporters, export JSON format, migrations.
 14. [Core Templates and Presets](Core-Templates-and-Presets): city templates, presets, preferences.
 15. [Core Guides](Core-Guides): the guides of a core, shown in the program.
+16. [Core Testing](Core-Testing): developer-only API and undo suites compiled from the selected core on demand.

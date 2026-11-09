@@ -18,7 +18,6 @@ Static entry point. Every getter reads its folder of the current core (`Files/co
 | `GetRoadTypes` | `roads/<name>/` (+ `sharedComponents/`) | `Runtime.RoadType` |
 | `GetIntersectionTypes` | `intersections/<name>/` (+ `sharedComponents/`) | `Runtime.IntersectionType` |
 | `GetTerrainPatchTypes` | `terrainPatches/terrainPatches/<name>/` | `Runtime.TerrainPatchType` |
-| `GetTerrainPatchBorderMeshTypes` | `terrainPatches/borderMeshes/<name>/` (+ `sharedComponents/`) | `Runtime.RoadType` (border meshes are road-like) |
 | `GetBuildingTypes` | `buildings/<name>/` | `Runtime.Buildings.BuildingType` (with `GetBuildingLineTypes`, `GetBuildingBuildingTypes`, `GetBuildingSideTypes` returning its parts) |
 | `GetBuildingBlockTypes` | `buildingBlocks/<name>/` | `Runtime.Buildings.BlockType` |
 | `GetPropsTypes` | `props/types/<name>.json` | `Runtime.PropsType` |
@@ -50,8 +49,7 @@ A type can extend another type of its category (see [Core Type Inheritance](Core
 | `CustomCityPropertiesType`, `CustomCityPropertiesExclusiveEditing` | A reusable group of parameters (`customCityPropertiesTypes/*.json`), optionally shown one at a time per category. |
 | `ObjectInstanceSettings`, `ObjectInstanceDefaultModel`, `ObjectInstaceRoadChoice` | Settings of an `objectInstance` parameter: object type, default model, which definitions give its condition, position, rotation and scale, and which transform axes the user may change. |
 | `Definition`, `LateDefinition` | A named, typed expression (`name`, `type`, `value`), and a named group of them. |
-| `InternalParameterSettings` | Shows or hides a built-in parameter of the program (`name`, `enabled`). |
-| `ParameterContainer` | The content of a `parameters.json`: `parameters`, `internalParametersSettings`, `loopVariables`, `staticDefinitions`, `dynamicDefinitions`, `lateDefinitions`. |
+| `ParameterContainer` | The content of a `parameters.json`: `parameters`, `loopVariables`, `staticDefinitions`, `dynamicDefinitions`, `lateDefinitions`. |
 | `ComponentInfo` | A component reference with its `condition`. |
 | `SubObjectWithLocalDefinitions` | Base class of components: `localDefinitions`. |
 | `TabElement`, `Tab`, `Panel` | The content of a `ui.json`. |
@@ -90,14 +88,12 @@ Subclasses fill the variables in this order, through the protected helpers:
 | `FillBaseLateVariables(vc, category)` | The late definitions of one category. |
 | `FillBaseSubVariables(vc, c)` | The local definitions of component `c`, if its condition is true. |
 
-`InternalParameterVisible(name)` tells the UI whether a built-in parameter is enabled in `internalParametersSettings`.
-
 ### Subclasses
 
 | Class | Built from | Notes |
 |---|---|---|
 | `RoadLikeType.RoadLikeType<T>` | | Abstract base of road and junction types: section vertex calculators (`segmentVerticesCalculators`), anchors, traffic types and lanes, props lines, one `ComponentMeshCalculatorContainer` (main/start/end `MeshCalculator`, anchors, lanes, props lines) per component. |
-| `RoadType` | `Types.RoadType` | Adds the road built-in variables (see [Core Roads](Core-Roads#built-in-variables)), the low-poly width fix for the parameters listed in `widths`, the late definitions for parametric objects, and the *standard getters*: `GetStandardFloat/Bool/Vec3/Vec2/String(name)` evaluate the definition (or read the parameter) that the core maps to a standard name in `getters`. A missing getter logs one warning and returns the default value. Also used for terrain patch border meshes. |
+| `RoadType` | `Types.RoadType` | Adds the road built-in variables (see [Core Roads](Core-Roads#built-in-variables)), the low-poly width fix for the parameters listed in `widths`, the late definitions for parametric objects, and the *standard getters*: `GetStandardFloat/Bool/Vec3/Vec2/String(name)` evaluate the definition (or read the parameter) that the core maps to a standard name in `getters`. A missing getter logs one warning and returns the default value. Also used for the spline custom elements. |
 | `JunctionType` | `Types.JunctionType` + parent `IntersectionType` | Merges the intersection's parameters and definitions with the junction's, imports variables from the two roads (`importedParameters`), evaluates the junction section vertices with their own small variable container, resolves `textureDefinitions` and the `extraTerrainSplines`. |
 | `IntersectionType` | `Types.IntersectionType` | Holds one `JunctionType` per road type pair (junction file `A_B.json` → key `(A, B)`). `GetJunctionType(a, b)` falls back to `(a, a)`, `(b, b)` or any junction, with a warning, when the pair is missing. Compiles the extra terrain pieces. |
 | `TerrainPatchType` | `Types.TerrainPatchType` | Parameters and definitions only. |

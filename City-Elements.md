@@ -22,7 +22,7 @@ Helpers: deep cloning of arrays, `DeJsonify` (converts Newtonsoft `JObject`/`JAr
 
 ### `PresetManager` (`PresetManager.cs`)
 
-Reads and writes `presets.json` in the city folder (deserialized into a `PresetContainer`). Presets are grouped by category (`road`, `intersection`, `rail`, `props/<type>`, `roadPropRule`, `buildingLine`, `building`, `buildingSide`, `buildingBlock`, `terrainPatchBorderMesh`, ...; a category is created on first use). The first preset of each category is the default one and cannot be deleted; the others are kept sorted by name. `GetPreset(type, index)` returns a clone flagged as changed. `lastIntersection` remembers the last intersection state so that new intersections copy it. See [Core Templates and Presets](Core-Templates-and-Presets).
+Reads and writes `presets.json` in the city folder (deserialized into a `PresetContainer`). Presets are grouped by category (`road`, `intersection`, `rail`, `props/<type>`, `roadPropRule`, `buildingLine`, `building`, `buildingSide`, `buildingBlock`, `customElement/<type>`, ...; a category is created on first use). The first preset of each category is the default one and cannot be deleted; the others are kept sorted by name. `GetPreset(type, index)` returns a clone flagged as changed. `lastIntersection` remembers the last intersection state so that new intersections copy it. See [Core Templates and Presets](Core-Templates-and-Presets).
 
 ### `MeshManager` (`MeshManager.cs`)
 
@@ -93,6 +93,7 @@ Terrain patches, building lines and the terrain anchors of roads and intersectio
 | `TerrainAnchor` (`Logic/Helpers/TerrainAnchor.cs`) | A point generated along the edges of roads and intersections (from the `anchors` expressions of the core). Anchors are chained (`prev`, `next`), so that a patch can follow a road edge automatically between two clicked anchors (`GetPointListTo`). The anchors with `roadEnd` are the two ends of a road, for the custom element types with `roadEndAnchors`. The anchors with `customElementsOnly` (these, and the lines across the road ends, from the `endAnchors` of the road types, appended after the other lines of the intersection by `IntersectionGenerator.AddRoadEndLines`) are not chained to the roads, are shown only by the custom element editor (`ShowAnchors(active, forCustomElements)`) and are skipped by the city-wide generators. |
 | `LineAnchor` (`Logic/Helpers/LineAnchor.cs`) | An anchor on the segment between two points, at a given percentage. |
 | `PointAnchor` (`Logic/Helpers/PointAnchor.cs`) | A fixed attachment to another terrain point (`master`), used by building points following patch corners. Keeps the follower's identity and shared references. Saved as `linkType: Point`, `elementType: TerrainPoint`, with the master in `elementId`. |
+| `IntersectionAnchor` (`Logic/Helpers/IntersectionAnchor.cs`) | A fixed attachment to the center of an intersection, for the control points of the custom element types with `intersectionTargets`. A point whose intersection is deleted stays free where it was. Saved as `linkType: Centre`, `elementType: Intersection` and the intersection in `elementId`. |
 | `IAnchorable` | Common interface of anchors (`GetPoint`, `IsMoveable`, `IsDeleted`). |
 | `TerrainAnchorLineManager` (`Logic/Helpers/TerrainAnchorLineManager.cs`) | Creates, recycles and updates the anchor chains of a road or intersection after each rebuild, remembering which intersection each chain starts and ends at. |
 | `PointLink` (`Logic/Helpers/PointLink.cs`) | A capsule collider between two consecutive points, so that the user can click on a segment of a patch outline. |
@@ -105,8 +106,8 @@ A polygon of perimeter `TerrainPoint`s, with optional internal points (to add ve
 
 * `state`: terrain patch type parameters plus the built-in `type`, `texture`, `smooth` and `projectToGround`.
 * `AddPerimeterPoint`, `AddInternalPoint`, `RemovePerimeterPoint`, `AutoClose` (closes the loop by following anchors), `AutoGenerateInternalPoints(distance)` (Poisson disc sampling inside the polygon).
-* **Border meshes** (`TerrainBorderMesh`, `Logic/Helpers/TerrainBorderMesh.cs`): road-like meshes generated along a chosen sequence of perimeter points (railings and walls in MM2), each with its own `state`, `instanceState` and border mesh type.
-* `UpdatePatch` rebuilds the mesh when a point, the state or a border mesh changed.
+* `UpdatePatch` rebuilds the mesh when a point or the state changed.
+* Walls and railings along the perimeter are not part of the patch: a core defines them as spline custom elements following the perimeter (see [Core Custom Elements](Core-Custom-Elements#following-the-connections)). Patches used to have *border meshes* for this; a core migration converts them.
 
 ## Buildings
 

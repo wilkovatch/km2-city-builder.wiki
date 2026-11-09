@@ -18,8 +18,8 @@ The struct contains:
 | `meshes` | Mesh instances: `id`, `name`, `mesh` (relative path), `settings` (with the mesh instance type, `type`), `position`, `scale`, `rotation`. |
 | `roads` | `id`, `name`, `state`, `instanceState`, control `points`, `pointRotations` (yaw and roll of each point in degrees, missing when they are all zero), `startIntersectionId`, `endIntersectionId` (-1 if none). |
 | `intersections` | `id`, `name`, `roads` (road ids), `center`, `state`, `instanceState`. |
-| `terrainPoints` | Every terrain point, with what it is anchored to: `linkType` (`None`, `Point`: an anchor of a road or intersection, `Line`: a point on a link between two terrain points), `elementType` + `elementId` + `anchorIndex` to find the anchor, `percent` for line links, and the `dividing` flag. |
-| `terrainPatches` | `id`, `name`, `state`, perimeter and internal point ids, `borderMeshes` (state, instance state, segment point ids). |
+| `terrainPoints` | Every terrain point, with what it is anchored to: `linkType` (`None`, `Point`: an anchor of a road or intersection, `Line`: a point on a link between two terrain points, `Column`: the vertical line of a terrain point, `Centre`: the center of an intersection), `elementType` + `elementId` + `anchorIndex` to find the anchor, `percent` for line links, and the `dividing` flag. |
+| `terrainPatches` | `id`, `name`, `state`, perimeter and internal point ids. Older cities can also have `borderMeshes`: they are ignored (with a warning) and a core migration converts them. |
 | `buildingLines` | `id`, `name`, `state`, `instanceState`, line point ids, `buildings` (states) and `sides` (states). |
 | `customElements` | `id`, `name`, `state` (type and parameters; reference parameters as `{kind, id}` with the indices of the save), `points` (the structure of the control points of the type, with terrain point ids), `meshVertices` (terrain point ids), `triangles`, `uvs`, `containerId` (-1 if none), `source` (`{kind, id}` of the ghost it replaces). |
 
@@ -81,13 +81,14 @@ Top-level structure (`ExportedCity`):
 | `meshDict` | Every mesh file used by props and mesh instances: `name` (path) and bounds. |
 | `roads` | `data` (see below), `points`, intersection ids. |
 | `intersections` | `data`, `center`, `roads` (ids), `roadsThrough` (road pieces generated across the intersection, same format as roads). |
-| `terrainPatches` | `data`, perimeter and internal points, `borderMeshes` (`fields` + `segment`). |
+| `terrainPatches` | `data`, perimeter and internal points. |
 | `buildingLines` | `data`, `linePoints`, `sides`, `roof`, `buildings` (each with `front`, `left`, `right`, `back` sides, `roof` and splines). Each side has its merged `data.mesh`, plus `meshDict`, `facades` and `paramMeshes` with the block instancing data. |
 | `meshInstances` | `id`, `name`, `type` (the mesh instance type, null for the parametric objects), `settings`, `reference` (`meshId` into `meshDict`, position, scale, rotation). |
 | `customElements` | The custom elements, see [Core Custom Elements](Core-Custom-Elements#export). The roads and intersections have `ghost` (replaced by custom elements: their geometry is not to be exported). |
 | `cityProperties` | State of the city properties. |
 | `typeAncestry` | For every type of the core: `category` (its folder in `elements`), `name` and `ancestry` (the type, then the types it extends, nearest first; see [Core Type Inheritance](Core-Type-Inheritance#exporters)). |
 | `cityFolder` | The folder of the city project, with its own `geometry` and `texture` folders (MM2 packs them in the `.ar` archive). |
+| `searchFolders` | The folders the relative asset paths are looked for in, as the editor does: the city folder, then the extra folders (e.g. the common folder of the core). For the files an exporter makes from the textures of the city, e.g. the ones of the [generators](Core-Generators). |
 
 `BaseData` (the `data` field of most elements):
 
@@ -115,7 +116,7 @@ Mesh material textures are checked beside the mesh (beside the material file for
 
 ### `TextureImporter` (`IO/Import/TextureImporter.cs`)
 
-`LoadTexture(path)` dispatches by extension: `tga`, `dds` (DXT1, DXT3, DXT5; loaded flipped, top row at v = 0, like the textures of the cores), `bmp` (uncompressed or bitfields) through the C# decoders in `TextureDecoder/Formats` (`TGA`, `DDS`, `BMP`, implementing the `TextureDecoder` interface), `jpg`/`png` through Godot, and the core's `customTextureFormats` through the Python server (`texture|<path>`). `FindTexture(nameWithoutExtension)` tries every supported extension in each search folder, in the order `tga, dds, bmp, jpg, jpeg, png`, then the custom formats. `FindMeshTexture(folder, filename, withoutExtension)` adds the nearby-folder priority and search-path fallback used by mesh materials.
+`LoadTexture(path)` dispatches by extension: `tga`, `dds` (DXT1, DXT3, DXT5, and uncompressed RGB, RGBA or luminance with bit masks such as RGB565 and ARGB4444, base level only with generated mipmaps; loaded flipped, top row at v = 0, like the textures of the cores), `bmp` (uncompressed or bitfields) through the C# decoders in `TextureDecoder/Formats` (`TGA`, `DDS`, `BMP`, implementing the `TextureDecoder` interface), `jpg`/`png` through Godot, and the core's `customTextureFormats` through the Python server (`texture|<path>`). `FindTexture(nameWithoutExtension)` tries every supported extension in each search folder, in the order `tga, dds, bmp, jpg, jpeg, png`, then the custom formats. `FindMeshTexture(folder, filename, withoutExtension)` adds the nearby-folder priority and search-path fallback used by mesh materials.
 
 ### `BufferedBinaryReader` (`IO/BufferedBinaryReader.cs`)
 

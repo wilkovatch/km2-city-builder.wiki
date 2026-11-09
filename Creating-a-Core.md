@@ -21,7 +21,7 @@ Create `Files/cores/<CoreName>/` (the folder name is the core's permanent identi
 ├── strings/en-US.json
 ├── elements/
 │   ├── roads/  intersections/  sharedComponents/
-│   ├── terrainPatches/terrainPatches/  terrainPatches/borderMeshes/
+│   ├── terrainPatches/terrainPatches/
 │   ├── buildings/  buildingBlocks/
 │   ├── props/types/  props/parametric/
 │   ├── cityProperties/
@@ -46,7 +46,7 @@ Create `elements/roads/<type>/` with `settings.json`, `parameters.json`, `ui.jso
 Checklist for road types:
 
 * `settings.json` contains `sectionVertices`, `anchors`, `components`, `textures`, `texturesMapping`, `propsContainers` (can be empty) and `getters` with at least `totalWidth`, `roadWidth`, `height`, `hasSidewalks` and `canBeSimplified`.
-* `parameters.json` can contain `internalParametersSettings`, to hide built-in parameters such as `makeCoplanar`.
+* `settings.json` can name a `postProcess` Lua function, to apply the rules of the game to the sections of the road (see [Core Roads](Core-Roads#post-processing)).
 * `ui.json` contains `mainGroup` (and `intersectionGroup`, `propsGroup` if relevant).
 * The type folder name has no underscores.
 * The anchors run along the outer edges of the road; they are what terrain patches and building lines snap to.
@@ -57,7 +57,7 @@ Create `elements/intersections/<type>/` with `parameters.json` (defining `uMult`
 
 ## Step 5: terrain patches
 
-Create a terrain patch type (parameters with `uMult` and `vMult`, settings, `ui.json` with `mainGroup`) and, if the game needs walls or railings along patches, border mesh types (same format as road types). See [Core Terrain Patches](Core-Terrain-Patches).
+Create a terrain patch type (parameters with `uMult` and `vMult`, settings, `ui.json` with `mainGroup`) (see [Core Terrain Patches](Core-Terrain-Patches)). Walls or railings along the perimeters of patches, roads and intersections are spline custom element types following the connections (see [Core Custom Elements](Core-Custom-Elements#following-the-connections)).
 
 ## Step 6: buildings
 
@@ -93,6 +93,8 @@ Report the problems with `ExportReport` (see [Core Python Integration](Core-Pyth
 ## Step 11: publish and maintain
 
 * Push the core to a git repository. Users can install it by cloning it into `Files/cores/<CoreName>/`; to make it installable from the program's core manager, it must be listed in the program's `coreRepos.json`.
+* List the files and folders only needed to develop the core (tests, agent notes) in `developerPaths`, so that the core manager leaves them out.
+* Tag every release as `v<version>-<short commit hash>`, preferably with an annotated tag whose message lists the changes: the core manager installs and updates only to these tags and shows their messages as the changelog (see [Core Structure](Core-Structure#distributing-and-installing-a-core)). The MM2 core's `.github/workflows/release.yml` makes these tags automatically on GitHub; with other hosts, tag by hand or with their own automation.
 * For every release, update `version`, and:
   * for new features that keep existing cities valid: increase `coreFeatureVersion`, and update the templates' `preferences.json`;
   * for breaking changes: increase `coreVersion`, reset `coreFeatureVersion`, write `migrations/<coreVersion>.py`, and update the templates.
@@ -114,3 +116,7 @@ See [Core Structure](Core-Structure#versions) and [Core Python Integration](Core
 | New elements cannot be created | The template's `presets.json` has no default preset (with a `type`) for that category. |
 | Opening a new city asks for a migration | The template's `preferences.json` lacks `core`, or has outdated versions. |
 | Labels appear as `SOME_KEY` | The string key is missing from `strings/en-US.json`. |
+
+## Developer tests
+
+A core can own its API and undo scenarios in `tests/SelfTests.csproj`. The builder compiles and loads them only when a developer invokes `selftest`; no test binaries need to be committed or distributed. See [Core Testing](Core-Testing) for the project and provider contract.
