@@ -34,7 +34,7 @@ Definitions and loop variables are described in [Expression Language](Expression
 | `placeholder` | String key of the placeholder text of input fields. |
 | `tooltip` | String key of the tooltip (optional). |
 | `container` | Optional group name. The parameter's full name becomes `<container>_<name>`, which is the name to use in expressions and in `ui.json`. All parameters of a container can be saved and loaded as one preset with a `PRESET_<container>` UI element (MM2 uses it for railings: `rail_type`, `rail_height`, ...). Do not use underscores in container names or in the names of parameters inside a container. |
-| `instanceSpecific` | If true, the value belongs to this element only and presets never overwrite it (for example a block number or a per-road traffic rule). Roads, intersections and building lines store it in a separate *instance state*. Custom elements keep it in their single state and exclude it from presets; reference parameters of custom element types are always instance-specific. |
+| `instanceSpecific` | If true, the value belongs to this element only and presets never overwrite it (for example a block number or a per-road traffic rule). Roads, intersections, building lines and polygonal buildings store it in a separate *instance state*. Custom elements keep it in their single state and exclude it from presets; reference parameters of custom element types are always instance-specific. |
 | `reuseInNewRoads` | For an `instanceSpecific` parameter of a road type: a road created in the editor takes its value from the last road selected, with the values of its spline (see [Core Roads](Core-Roads#built-in-parameters)). The other instance-specific parameters start at their `defaultValue`, or empty. |
 | `enumLabels` | For `enum`: string keys of the options. |
 | `arrayProperties` | For `array`, see below. |
@@ -153,7 +153,7 @@ A button that opens a panel with the parameters of a custom city properties type
 | `label` | String key of the type's name, shown in the type dropdown. |
 | `menuWidth` | Width of the panel, in units of 160 pixels (1.5 is the usual width). |
 | `tabs` | One page per tab, with a button for each tab at the top of the panel (in two rows with four tabs or more). A tab `label` is a string key; an empty label is allowed for single-tab panels. |
-| `elements` | Fields of the tab, in order. `name` is a parameter full name, a built-in group, a `PRESET_<container>` element, a `convert:<converter>` button (converting the element with a converter of the core, see [Core Custom Elements](Core-Custom-Elements#converters)), a `check:<check>` button (checking it with a check of the core, see [Core Checks](Core-Checks)) or a `label:<string key>` text (see below); `width` is in the same units as `menuWidth`. Elements are placed side by side, starting from the right (the first element of a row is the rightmost), and wrap to a new row when the sum of their widths exceeds `menuWidth`. |
+| `elements` | Fields of the tab, in order. `name` is a parameter full name, a built-in group, a `PRESET_<container>` element, a `convert:<converter>` button (converting the element with a converter of the core, see [Core Custom Elements](Core-Custom-Elements#converters)), a `check:<check>` button (checking it with a check of the core, see [Core Checks](Core-Checks)) or a `label:<string key>` text (see below); `width` is in the same units as `menuWidth`. Elements are placed side by side, starting from the right (the first element of a row is the rightmost), and wrap to a new row when the sum of their widths exceeds `menuWidth`. A parameter field can also have `enabledWhen` (see below). |
 
 Parameters that are not listed in any tab are still variables and still saved, but cannot be edited. `array` parameters always take a full row.
 
@@ -177,6 +177,26 @@ A `label:<string key>` element shows a text, for example a title above fields si
 
 Labels work in the `ui.json` of the elements and of the scripts and in the [layout](Core-City-Properties#panel-layout) of the custom city properties types, not in the `uiInfo` of props types and parametric objects.
 
+### Disabled fields
+
+`enabledWhen` (optional, on the parameter fields of the city elements) names a predicate of the [Lua scripts](Core-Lua-Scripts) of the core (`<module>.<function>`), with the same context as the `enabledWhen` of the [converters](Core-Custom-Elements#converters): `ctx.element` and `ctx.neighbors` (the roads of an intersection, the intersections of a road, the owners of a custom element), detached snapshots `{kind, id, state}`. The field is disabled (still shown, so the panel keeps its layout) while the predicate is false. It is checked again after every update of the city, and a preset field is always enabled. For example, the MM2 intersections enable their cable car rails only with 2 or 4 cable car roads:
+
+```json
+{ "name": "cableCarRails", "width": 0.75, "enabledWhen": "cableCars.intersectionAvailable" }
+```
+
+```lua
+function M.intersectionAvailable(_, ctx)
+    local count = 0
+    for _, n in ipairs(ctx.neighbors) do
+        if n.kind == "road" and n.state.cableCarLine then count = count + 1 end
+    end
+    return count == 2 or count == 4
+end
+```
+
+It only disables the field: a value set before stays in the state, and whatever uses it (e.g. the condition of an [extra](Core-Extras)) must check what it needs.
+
 ### Built-in groups
 
 Built-in groups insert the program's own controls (type and preset selectors, placement modes, built-in parameters). Each panel supports specific groups; the main group should normally be the first element of the first tab, since it contains the type selector and the end-editing button.
@@ -186,7 +206,8 @@ Built-in groups insert the program's own controls (type and preset selectors, pl
 | Road | `mainGroup` (type, preset, point placement, projection, segments, smoothing, low-poly width, curve type), `intersectionGroup` (crosswalk sizes, intersection size increase and textures, road through intersection flags), `propsGroup` (props rule preset and one enable checkbox + edit button per props container) |
 | Intersection | `mainGroup` (type, preset, sidewalk segments, size increase) |
 | Terrain patch | `mainGroup` (type, point placement, smoothing, projection, auto-close, texture) |
-| Building line | `mainGroup` (type, preset, building list), `propertiesGroup` (height, front only, loop, inverted direction, projection, roof texture), `loopGroup` (automatic closing with presets) |
+| Building line | `mainGroup` (type, preset, building list), `propertiesGroup` (loop, inverted direction, projection), `loopGroup` (automatic closing with presets) |
+| Polygonal building | `mainGroup` (point placement, individual sides, the side of the walls or the list of the walls), `propertiesGroup` (type, preset, projection, height, roof texture) |
 | Building | `mainGroup` (enabled sides, height, depth, roof texture, acute angle fix, side selection) |
 | Building side | `mainGroup` (floors), `blocksGroup` (block dictionary) |
 | Building block | `mainGroup` (block type) |

@@ -17,7 +17,7 @@ The scripting API loads, reads, edits and exports cities without the mouse tools
 
 | Layer | Folder | Purpose |
 |---|---|---|
-| Operations | `Scripts/Operations` | The editing logic of the editor panels and placers (`RoadDrawing`, `Roads`, `Intersections`, `TerrainPatches`, `TerrainPoints`, `BuildingLines`, `Anchors`, `Meshes`, `Props`, `States`, `Presets`, `Builtins`, `Terrain`, `City`, `CityFiles`). The panels and placers call it too, so the API can't behave differently from the editor. The operations return results instead of showing alerts. |
+| Operations | `Scripts/Operations` | The editing logic of the editor panels and placers (`RoadDrawing`, `Roads`, `Intersections`, `TerrainPatches`, `TerrainPoints`, `BuildingLines`, `GroupTransform`, `Properties`, `Anchors`, `Meshes`, `Props`, `States`, `Presets`, `Builtins`, `Terrain`, `City`, `CityFiles`). The panels and placers call it too, so the API can't behave differently from the editor. The operations return results instead of showing alerts. |
 | API | `Scripts/Api` | `CityApi` (one method per command), `CommandDispatcher` (the JSON protocol), `ApiHost` (the node running the queued commands every frame), `ScriptRunner` (the transport of the Python scripts), `ApiSelfTest`. |
 | Command line | `Scripts/Cli` | The commands of the command line (see [Command Line](Command-Line)), on top of `CommandDispatcher`. |
 
@@ -88,12 +88,14 @@ A reference (`ref` in the method reference) is one of:
 | `{"line": <ref>, "building": 0}` | a building of a building line |
 | `{"line": <ref>, "building": 0, "side": "front"}` | a side of a building (`front`, `left`, `right`, `back`) |
 | `{"line": <ref>, "building": 0, "side": "front", "block": 1}` | a block of the block dictionary of a side |
+| `{"polygon": <ref>, "wall": 2}` | the side of a wall of a polygonal building: the wall whose edge starts at its point 2 (the index in its points, see `walls` in `elements.get` with `derived`); when the walls share one side, any wall, or no `wall`, gives that side |
+| `{"polygon": <ref>, "wall": 2, "block": 1}` | a block of the block dictionary of that side |
 | `{"road": <ref>, "container": "right"}` | a props container of the prop rule of a road |
 | `{"road": <ref>, "container": "right", "list": "elements", "index": 0}` | a props element of a list of the container |
 | `{"parent": <ref>, "param": "trafficCars", "index": 0}` | an element of an array parameter (no `index`: a custom city properties parameter) |
 | `{"owner": <ref>, "object": "trafficLight", "path": ["races.0"]}` | a parametric object (an `objectInstance` parameter) of a road or of the city properties; `path` lists the array elements leading to it, from the owner |
 
-The kinds are `road`, `intersection`, `terrainPatch`, `buildingLine`, `meshInstance`, `terrainPoint`, `cityProperties`, `customElement`, and for the parts of elements `building`, `buildingSide`, `buildingBlock`, `props`, `arrayElement`, `customCityProperties`, `parametricObject`.
+The kinds are `road`, `intersection`, `terrainPatch`, `buildingLine`, `polygonalBuilding`, `meshInstance`, `terrainPoint`, `cityProperties`, `customElement`, and for the parts of elements `building`, `buildingSide`, `buildingBlock`, `props`, `arrayElement`, `customCityProperties`, `parametricObject`.
 
 ### Points
 
@@ -250,7 +252,7 @@ A road ending on the middle of another road, a terrain patch along it, then the 
 | `city.batchParameters` | `kind: string` | object | The fields the batch update can use for a kind, by type of element |
 | `city.batchUpdate` | `kind: string`<br>`update: string`<br>`where: string = ''` | int | Sets fields of every element of a kind satisfying the where expression (like Edit > Batch update), returns how many were updated |
 | `city.close` | - | - | Closes the city (the unsaved changes are lost) |
-| `city.eraseBuildings` | - | - | Deletes every building line |
+| `city.eraseBuildings` | - | - | Deletes every building line and polygonal building |
 | `city.eraseTerrain` | - | - | Deletes every terrain patch |
 | `city.export` | `path: string`<br>`exporter: string`<br>`flags: {id: bool} = null`<br>`showConsole: bool = false` | object | Exports the city with an exporter of the core (by one of its formats, see exporters.list), with the given flags (the others keep their default, the ones with a format are set by it) |
 | `city.exportJson` | `path: string` | object | Writes the export JSON of the city (with the generated geometry, as read by the exporters of the cores) |
@@ -297,7 +299,7 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 |---|---|---|---|
 | `presets.delete` | `category: string`<br>`name: string` | - | Deletes a preset (not the default one); linked elements, including enabled custom element types, are unlinked from it |
 | `presets.get` | `category: string`<br>`name: string` | state | The values of a preset |
-| `presets.list` | `category: string` | string[] | The names of the presets of a category (road, intersection, buildingLine, building, buildingSide, buildingBlock, props/<type> for the props types, roadPropRule, or a container such as rail); the first one is the default |
+| `presets.list` | `category: string` | string[] | The names of the presets of a category (road, intersection, buildingLine, polygonalBuilding, building, buildingSide, buildingBlock, props/<type> for the props types, roadPropRule, or a container such as rail); the first one is the default |
 | `presets.save` | `category: string`<br>`name: string`<br>`values: state` | - | Saves a preset with the given values (overwriting the one with the same name) |
 | `presets.sync` | `category: string`<br>`name: string` | - | Gives the current values of a preset to linked roads, intersections, building parts or enabled custom element types |
 
@@ -318,12 +320,14 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 | Method | Parameters | Result | Description |
 |---|---|---|---|
 | `elements.check` | `check: string`<br>`elements: ref[] = null`<br>`containers: string[] = null` | object | Checks elements and property containers (their identities, e.g. races) with a check of the core (checks.list), without changing anything: the warnings, errors and infos it reported (level, message, element {name, kind}, code, position, overlay); ok: no errors. See [Core Checks](Core-Checks) |
+| `elements.copyProperties` | `from: ref`<br>`to: ref[]` | int | Gives the elements (to) the properties of another element of the same kind (from), as the property eyedropper of the editor: what a preset of the element would hold, without saving one. Roads, intersections, terrain patches, building lines, buildings (`{line, building}`), polygonal buildings, custom elements and mesh instances (the last two only between elements of the same type). The points, the instance specific values (e.g. the values of the spline of a road), the references and the container of each element are kept. Returns the number of elements changed |
 | `elements.convert` | `elements: ref[]`<br>`converter: string` | object | Converts elements to custom elements with a converter of the core (converters.list): the converter replaces them (roads and intersections become ghosts: hidden, not exported, kept for the elements connected to them; the other elements are deleted; some converters change existing elements instead). Returns the ids of the custom elements created, then of the elements changed |
-| `elements.geometry` | `ref: ref` | object | The generated geometry of a road, intersection, terrain patch, building line (with its buildings), mesh instance or parametric object, as in the export JSON (base64 arrays), with the materials and meshes it references |
+| `elements.geometry` | `ref: ref` | object | The generated geometry of a road, intersection, terrain patch, building line (with its buildings), polygonal building (with its walls), mesh instance or parametric object, as in the export JSON (base64 arrays), with the materials and meshes it references |
 | `elements.get` | `ref: ref`<br>`derived: bool = false` | object | An element as stored in the saved city (ids as references); derived: also the data computed from it (curve, anchors, buildings..., and the values of the generators of the core with whether new ones are pending) |
 | `elements.list` | `kind: string = null`<br>`name: string = null`<br>`type: string = null` | list | The elements of the city (optionally of a kind, with a name or of a type): id, kind, name, type |
 | `elements.rename` | `ref: ref`<br>`name: string` | object | Renames an element |
 | `elements.runtimeValue` | `ref: ref`<br>`variable: string`<br>`valueType: string = 'float'` | object | The value of a definition of the type of a road (as computed for its last update) |
+| `elements.transform` | `elements: ref[]`<br>`offset: vec3 = null`<br>`rotation: number = 0`<br>`scale: vec3 = null`<br>`pivot: vec3 = null` | object | Moves, rotates and scales several elements of any kind together, as the multiple selection of the editor: every position is scaled (scale: a vector, on the world axes), then rotated (rotation: degrees around the vertical axis, positive to the right) around the pivot (by default the center of what moves), then moved by the offset. What follows something else stays with it: the points on the anchors of roads and intersections, on a segment or on another point, and the end of a road on an intersection that is not among the elements; an intersection moves the ends of its roads. The mesh instances and the points of the custom elements also get the rotation, and the mesh instances a uniform scale. Returns `{moved, pivot}` |
 
 ### `anchors.*`
 
@@ -388,8 +392,11 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 | `patches.create` | `perimeter: point[]`<br>`internalPoints: point[] = null`<br>`type: string = null`<br>`followAnchors: bool = false`<br>`autoClose: bool = false`<br>`details: bool = false` | object | Creates a terrain patch with the perimeter points (as clicked, followAnchors: follow the anchors between two anchors, like with the modifier key) and the internal points; autoClose: close the perimeter from its single anchor point. Returns the id, or with details {id, points: the point id given by each perimeter target, anchors: the anchors of the loop} |
 | `patches.delete` | `patch: ref` | - | Deletes a terrain patch |
 | `patches.generateInternalPoints` | `patch: ref`<br>`distance: number` | int[] | Fills a terrain patch without internal points with internal points at the distance from each other and from the perimeter, returns their ids |
+| `patches.insertPerimeterPoint` | `patch: ref`<br>`position: vec3`<br>`index: int = null`<br>`onGround: bool = false` | int | Inserts a free point in the perimeter of a terrain patch, in the segment closest to the position (or before the perimeter point at the index), as a click on a segment of the patch being edited. Returns the terrain point id |
+| `patches.merge` | `patch: ref`<br>`other: ref` | - | Merges a terrain patch (other) into another one (patch), which keeps its properties: the two patches must share one continuous side (two or more perimeter points that are the same points, on the same anchors or at the same positions), which is removed. The internal points of both are kept, the other patch is deleted |
 | `patches.removeLastPerimeterPoint` | `patch: ref` | object | Removes the last perimeter point (the patch is deleted if left with less than three) |
 | `patches.removePoint` | `patch: ref`<br>`point: int` | object | Removes a perimeter or internal point from a terrain patch (the patch is deleted if left with less than three perimeter points) |
+| `patches.split` | `patch: ref`<br>`from: int`<br>`to: int` | int | Splits a terrain patch along the line between two points of its perimeter (terrain point ids, not next to each other): the patch keeps the perimeter from the second point to the first one, a new patch with the same properties gets the rest. Both patches share the two points, and each internal point goes to the patch it is in. Returns the id of the new patch |
 
 ### `terrainPoints.*`
 
@@ -408,9 +415,24 @@ Custom element types opt in with `settings.json` `presets: true`. Their category
 | `lines.autoClose` | `line: ref`<br>`presets: string[]`<br>`minLength: number = 15`<br>`maxLength: number = 15`<br>`subdivide: bool = true` | object | Closes a building line following the anchors from its single point (on a segment between two anchors, see anchorLink), splitting it into buildings with the presets; returns the anchors of the loop |
 | `lines.create` | `points: point[]`<br>`preset: string = null`<br>`type: string = null`<br>`dividing: int[] = null`<br>`followAnchors: bool = false`<br>`autoClose: object = null`<br>`details: bool = false` | object | Creates a building line through the points (dividing: the indices of the points splitting two buildings); autoClose: close it from its single point on a segment between two anchors (see anchorLink), splitting it into buildings with the presets. Returns the id, or with details {id, points: the point id given by each target, anchors: the anchors of the loop} |
 | `lines.delete` | `line: ref` | - | Deletes a building line |
+| `lines.insertPoint` | `line: ref`<br>`position: vec3`<br>`index: int = null`<br>`dividing: bool = false`<br>`onGround: bool = false` | int | Inserts a free point in a building line, in the segment closest to the position (or before the point at the index), as a click on a segment of the line being edited (dividing: it splits two buildings). Returns the terrain point id |
+| `lines.merge` | `line: ref`<br>`other: ref` | - | Joins a building line (other) to another one of the same type (line), which keeps its properties: the ends of the two lines closest to each other are joined, into one point if they are at the same position, otherwise with a new building between them. The buildings keep their properties, the other line is deleted (not for looping lines) |
 | `lines.removeLastPoint` | `line: ref` | object | Removes the last point of a building line (the line is deleted if left with one point) |
 | `lines.removePoint` | `line: ref`<br>`point: int` | object | Removes a point from a building line (the line is deleted if left with one point) |
+| `lines.split` | `line: ref`<br>`point: int` | int | Splits a building line at one of its points (a terrain point id, not an end; not for looping lines): the line keeps the points up to it, a new line with the same properties gets the ones from it. Both lines share the point, and the buildings keep their properties. Returns the id of the new line |
 | `lines.toggleDividing` | `line: ref`<br>`point: int` | bool | Switches a point of a building line between dividing two buildings or not |
+
+### `polygonalBuildings.*`
+
+| Method | Parameters | Result | Description |
+|---|---|---|---|
+| `polygonalBuildings.addPoint` | `building: ref`<br>`point: point`<br>`followAnchors: bool = false` | int or null | Adds a point at the end of the outline of a polygonal building (between its last and first points), returns the terrain point id (null if not added) |
+| `polygonalBuildings.create` | `points: point[]`<br>`preset: string = null`<br>`type: string = null`<br>`followAnchors: bool = false`<br>`details: bool = false` | object | Creates a polygonal building (a building on the closed outline through its points, in their order, which can be concave: a wall on each edge, always facing outwards, and a flat roof). followAnchors: follow the anchors between two anchors, like with the modifier key. Returns the id, or with details {id, points: the point id given by each target} |
+| `polygonalBuildings.delete` | `building: ref` | - | Deletes a polygonal building |
+| `polygonalBuildings.insertPoint` | `building: ref`<br>`position: vec3`<br>`index: int = null`<br>`onGround: bool = false` | int | Inserts a free point in a polygonal building, in the edge closest to the position (or before the point at the index), as a click on an edge of the building being edited. With individual sides, the new wall gets a copy of the side of the wall it splits. Returns the terrain point id |
+| `polygonalBuildings.removeLastPoint` | `building: ref` | object | Removes the last point of a polygonal building (the building is deleted if left with less than three points) |
+| `polygonalBuildings.removePoint` | `building: ref`<br>`point: int` | object | Removes a point from a polygonal building (the building is deleted if left with less than three points) |
+| `polygonalBuildings.setIndividualSides` | `building: ref`<br>`individual: bool` | - | One side for every wall of a polygonal building, or one each (each wall starts with a copy of the shared one); the side of a wall is {polygon, wall: the index of the point it starts at} |
 
 ### `buildings.*`
 
